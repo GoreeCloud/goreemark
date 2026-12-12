@@ -1,0 +1,237 @@
+#![forbid(unsafe_code)]
+//! Bounded, inert document rendering. No filesystem or network access.
+use pulldown_cmark::{html, CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
+use std::{fmt, ops::Range};
+
+pub const MAX_SOURCE: usize = 256 * 1024;
+pub const MAX_EVENTS: usize = 100_000;
+pub const MAX_HTML: usize = 4 * 1024 * 1024;
+pub const MARKER: &str = "<!-- goreemark:0.1 -->";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    SourceLimit,
+    EventLimit,
+    OutputLimit,
+    InvalidUtf8,
+    UnsupportedVersion,
+    InvalidControl,
+    InvalidComponent { line: usize },
+}
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SourceLimit => write!(f, "source exceeds byte limit"),
+            Self::EventLimit => write!(f, "document exceeds event limit"),
+            Self::OutputLimit => write!(f, "rendered output exceeds byte limit"),
+            Self::InvalidUtf8 => write!(f, "source is not UTF-8"),
+            Self::UnsupportedVersion => write!(f, "unsupported GoreeMark version"),
+            Self::InvalidControl => write!(f, "unsupported control character"),
+            Self::InvalidComponent { line } => {
+                write!(f, "invalid GoreeMark component at line {line}")
+            }
+        }
+    }
+}
+impl std::error::Error for Error {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    Markdown,
+    GoreeMark01,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Component {
+    Note,
+    Tip,
+    Warning,
+    Details,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Block {
+    pub kind: Component,
+    pub span: Range<usize>,
+}
+/// Owns exact original bytes and component source spans. Not a full CST yet.
+#[derive(Debug)]
+pub struct Document<'a> {
+    source: &'a str,
+    body: &'a str,
+    profile: Profile,
+    blocks: Vec<Block>,
+}
+impl<'a> Document<'a> {
+    pub fn source(&self) -> &'a str {
+        self.source
+    }
+    pub fn profile(&self) -> Profile {
+        self.profile
+    }
+    pub fn components(&self) -> &[Block] {
+        &self.blocks
+    }
+
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, Error> {
+        if bytes.len() > MAX_SOURCE {
+            return Err(Error::SourceLimit);
+        }
+        let source = std::str::from_utf8(bytes).map_err(|_| Error::InvalidUtf8)?;
+        if source
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+        {
+            return Err(Error::InvalidControl);
+        }
+        let first = source
+            .split('\n')
+            .next()
+            .unwrap_or("")
+            .strip_suffix('\r')
+            .unwrap_or_else(|| source.split('\n').next().unwrap_or(""));
+        let (profile, body_offset) = if first == MARKER {
+            (
+                Profile::GoreeMark01,
+                source.find('\n').map_or(source.len(), |i| i + 1),
+            )
+        } else if first.starts_with("<!-- goreemark:") {
+            return Err(Error::UnsupportedVersion);
+        } else {
+            (Profile::Markdown, 0)
+        };
+        let body = &source[body_offset..];
+        let mut doc = Self {
+            source,
+            body,
+            profile,
+            blocks: Vec::new(),
+        };
+        // Parse once to validate structure and bounded event count; preserve spans.
+        let mut active = None;
+        for (i, (event, span)) in doc.parser().into_offset_iter().enumerate() {
+            if i >= MAX_EVENTS {
+                return Err(Error::EventLimit);
+            }
+            match event {
+                Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
+                    if profile == Profile::GoreeMark01 =>
+                {
+                    let kind = component(&info, 0).map_err(|_| Error::InvalidComponent {
+                        line: source[..body_offset + span.start]
+                            .bytes()
+                            .filter(|&b| b == b'\n')
+                            .count()
+                            + 1,
+                    })?;
+                    if let Some(kind) = kind {
+                        active = Some((kind, span.start));
+                    }
+                }
+                Event::End(TagEnd::CodeBlock) => {
+                    if let Some((kind, start)) = active.take() {
+                        doc.blocks.push(Block {
+                            kind,
+                            span: body_offset + start..body_offset + span.end,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(doc)
+    }
+    fn parser(&self) -> Parser<'a> {
+        let opts = if self.profile == Profile::GoreeMark01 {
+            Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
+        } else {
+            Options::empty()
+        };
+        Parser::new_ext(self.body, opts)
+    }
+
+    /// Emits a standalone, script-free HTML document. All user-controlled URLs
+    /// are omitted; raw HTML becomes escaped text. No external asset is loaded.
+    pub fn render_html(&self) -> Result<String, Error> {
+        let mut safe = Vec::new();
+        let mut active_component = None;
+        for (i, event) in self.parser().enumerate() {
+            if i >= MAX_EVENTS {
+                return Err(Error::EventLimit);
+            }
+            match event {
+                Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
+                    if self.profile == Profile::GoreeMark01 && info.starts_with("gmd:") =>
+                {
+                    let kind = component(&info, 0)?.ok_or(Error::InvalidComponent { line: 0 })?;
+                    let markup = match kind {
+                        Component::Note => "<aside><p><strong>Note</strong></p><pre>",
+                        Component::Tip => "<aside><p><strong>Tip</strong></p><pre>",
+                        Component::Warning => "<aside><p><strong>Warning</strong></p><pre>",
+                        Component::Details => "<details><summary>Details</summary><pre>",
+                    };
+                    safe.push(Event::Html(CowStr::Borrowed(markup)));
+                    active_component = Some(kind);
+                }
+                Event::End(TagEnd::CodeBlock) if active_component.is_some() => {
+                    let close = if active_component.take() == Some(Component::Details) {
+                        "</pre></details>"
+                    } else {
+                        "</pre></aside>"
+                    };
+                    safe.push(Event::Html(CowStr::Borrowed(close)));
+                }
+                Event::Html(s) | Event::InlineHtml(s) => safe.push(Event::Text(s)),
+                Event::Start(Tag::Link { .. }) | Event::End(TagEnd::Link) => {}
+                Event::Start(Tag::Image { .. }) => {
+                    safe.push(Event::Text(CowStr::Borrowed("[Image: ")))
+                }
+                Event::End(TagEnd::Image) => safe.push(Event::Text(CowStr::Borrowed("]"))),
+                other => safe.push(other),
+            }
+        }
+        let mut output = String::from("<!doctype html>\n<html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; base-uri 'none'; form-action 'none'\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>GoreeMark document</title></head><body>\n");
+        let mut bounded = BoundedHtml(&mut output);
+        html::write_html_fmt(&mut bounded, safe.into_iter()).map_err(|_| Error::OutputLimit)?;
+        std::fmt::Write::write_str(&mut bounded, "</body></html>\n")
+            .map_err(|_| Error::OutputLimit)?;
+        Ok(output)
+    }
+}
+fn component(info: &str, line: usize) -> Result<Option<Component>, Error> {
+    if !info.starts_with("gmd:") {
+        return Ok(None);
+    }
+    match info {
+        "gmd:callout note" => Ok(Some(Component::Note)),
+        "gmd:callout tip" => Ok(Some(Component::Tip)),
+        "gmd:callout warning" => Ok(Some(Component::Warning)),
+        "gmd:details" => Ok(Some(Component::Details)),
+        _ => Err(Error::InvalidComponent { line }),
+    }
+}
+
+struct BoundedHtml<'a>(&'a mut String);
+impl std::fmt::Write for BoundedHtml<'_> {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        if text.len() > MAX_HTML.saturating_sub(self.0.len()) {
+            return Err(std::fmt::Error);
+        }
+        self.0.push_str(text);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fmt::Write;
+    #[test]
+    fn output_budget_checked_before_append() {
+        let mut value = "a".repeat(MAX_HTML - 1);
+        let mut bounded = BoundedHtml(&mut value);
+        assert!(bounded.write_str("é").is_err());
+        assert_eq!(bounded.0.len(), MAX_HTML - 1);
+        assert!(bounded.write_str("x").is_ok());
+        assert!(bounded.write_str("y").is_err());
+        assert_eq!(bounded.0.len(), MAX_HTML);
+    }
+}
