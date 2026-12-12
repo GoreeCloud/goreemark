@@ -1,0 +1,20 @@
+<!-- goreemark:0.1 -->
+# Family learning guide
+
+**Goal:** Make learning portable.
+
+| Topic | Status |
+|---|---|
+| Reading | Started |
+| Practice | Planned |
+
+- [x] Read the introduction
+- [ ] Complete the exercise
+
+```gmd:callout tip
+Keep a local copy of your notes.
+```
+
+```gmd:details
+Example answer: a document can work offline.
+```
