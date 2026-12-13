@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.11 |
+| Internal document revision | rev.12 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:25:23+00:00 |
+| Last edited | 2026-12-13T10:34:59+00:00 |
 
 
 **Simple to write. Powerful to render.**
@@ -57,3 +57,6 @@ Explicit OpenSSH SSHSIG v1 / Ed25519 / SHA-512 verification with caller-trusted 
 
 ## Confidential packages (dev.10)
 Standard binary age v1 encryption over exact canonical GMDX bytes; classic X25519 recipient compatibility, bounded complete decryption before output, recovery recipient and explicit detached-signature-authenticated rendering. See docs/CONFIDENTIALITY.md. No new production keys, password/plugin/SSH recipient support, post-quantum qualification or integrated vault lifecycle.
+
+## Native local form host (dev.11)
+Versioned bounded JSON-lines form-host bridge and a native Qt Quick 6.12.0 Linux development host for five typed controls, calculation results, transactional rollback and reset. See docs/HOST.md for build, protocol, trust boundary and test instructions. Inert HTML export unchanged; full rich document rendering, authenticated/encrypted graphical opening, state persistence, platform qualification and release remain outstanding.

@@ -1,0 +1,37 @@
+# Native form host and versioned host interface — dev.11
+
+The experimental Linux form host uses Qt Quick **6.12.0** (exact CMake version), Qt Quick Controls Basic, and the existing Rust core. It is a native executable, not an embedded web browser. It displays a single explicitly selected gmd:form in a trusted local .gmd file; it is not yet a complete graphical document viewer/editor. It does not open signed/encrypted packages or establish signer trust. No file chooser, persistence, account, submission, telemetry, or cross-form state. Existing HTML output remains inert. No changes to the source bytes or document format.
+
+## Build and run (development only)
+
+```sh
+cargo +1.99.1 build --locked --release
+cmake -S native -B /absolute/private/build -DCMAKE_PREFIX_PATH=/absolute/Qt/6.12.0/gcc_64 -DCMAKE_BUILD_TYPE=Release
+cmake --build /absolute/private/build --parallel 4
+/absolute/private/build/goreemark-form-host /absolute/path/to/goreemark /absolute/path/to/document.gmd 1
+```
+
+The engine and document paths must be explicit, absolute and trusted. One-based form index in source order. Native app uses a dedicated QProcess with separate stdout/stderr, reduced environment and no shell; only compiled QML is loaded. The process is terminated on app destruction or failure. No credential or document state is passed through command arguments other than the source path and form index. Use synthetic or approved local files. Trusted-directory and OS sandbox limitations of the CLI remain; no hostile executable or path-race protection. No production installation or redistribution.
+
+## Host protocol v1
+
+`goreemark form-host FILE FORM` opens and parses the source once; stdin/stdout is newline-delimited UTF-8 JSON, one complete response per request, plus an initial response. Initial response includes version=1, ok, error (null or reason), schema (title and fields), values map and outputs list. Fields expose name, label and constraints with kind, numeric bounds/step, text byte limit or option strings as applicable. Values and output records contain type (integer, boolean, text) and value (string), preserving exact i64 values through JavaScript/Qt. Each later response includes version, ok, error, current values and outputs. No schema change during a session. The consumer owns presentation and must display text as literal data.
+
+Requests are JSON objects with exactly these fields:
+- {"op":"set","name":"quantity","value":"6"} — validated typed input and atomic recomputation.
+- {"op":"show"} — current snapshot.
+- {"op":"reset"} — restore defaults.
+- {"op":"quit"} — close without a response.
+
+Request line including LF max 4096 bytes; response including LF max 128 KiB. Oversized or incomplete request terminates the CLI. Invalid JSON, unexpected request shapes or failed updates return an error and previous snapshot; EOF terminates. No network or filesystem operations after the initial document read, arbitrary scripts, host callbacks, or persistence. JSON object duplicate keys follow serde_json Value parser behavior (last value wins), not canonical signed JSON. No concurrency or request IDs; one request in flight. The Qt controller checks response version and basic shape, times out after five seconds, disables input during pending updates, clears UI state on fatal engine error, and discards engine stderr. The executable is a trusted host dependency, not a sandbox for malicious programs.
+
+The native view exposes SpinBox, Slider, CheckBox, ComboBox and TextField, updates on user commit (slider release or keyboard movement, text editing finish), and displays results, status and reset. Labels, titles, selection options and results are plain text; native controls have Accessible.name. It uses selected GC UI foundation values, light canvas and lagoon accent from pinned public GC UI token ref 31513cd3f. This is a development-level partial design alignment, not a complete GC UI component/visual/accessibility qualification. Dark palette, full viewer navigation, file import, print, rich content, zoom/RTL, screen-reader/manual device and OS acceptance are outstanding.
+
+## Verification
+
+```sh
+python3 tools/check_host.py target/release/goreemark
+GMD_ENGINE=/absolute/path/to/goreemark GMD_DOCUMENT=/absolute/path/to/examples/reactive-budget.gmd QT_QUICK_BACKEND=software xvfb-run -a /absolute/private/build/goreemark-form-host-tests -input native/tests -o -,txt
+```
+
+The local Qt test uses the exact compiled engine, simulates keyboard/mouse on all five controls, checks rollback/reset, native accessible names and 320px widths. Optional GMD_EVIDENCE points to an existing private directory for screenshot captures. Verified 320x1000 and 760x1000 synthetic captures, inspected visually; no screen-reader certification. Core hosted CI runs independent JSON protocol check, not native Qt tests. Existing local Qt 6.12.0 SDK was used without installing or redistributing it; optional QtTaskTree private QML asset-downloader CMake warning did not prevent build/runtime. Full Qt SDK provenance, license notices, advisories and distribution qualification remain open. Qt Quick and Controls are external Qt components; comply with the applicable Qt license before distribution. No custom crypto. serde_json 1.0.157 pinned (MIT OR Apache-2.0); new lock entries itoa 1.0.19 (MIT OR Apache-2.0) and zmij 1.0.23 (MIT). Exact OSV query 197 registry versions: existing one informational unmaintained basic-toml advisory remains, no new matches.

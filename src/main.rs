@@ -305,8 +305,69 @@ fn confidential_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     }
     .map_err(|_| "output failed".into())
 }
+fn host_command(args: &[std::ffi::OsString]) -> Result<(), String> {
+    use goreemark::host::{Host, MAX_REQUEST, MAX_RESPONSE};
+    use std::io::BufRead;
+    if args.len() != 3 {
+        return Err("usage: goreemark form-host FILE FORM".into());
+    }
+    let index = args[2]
+        .to_str()
+        .and_then(|s| s.parse::<usize>().ok())
+        .and_then(|i| i.checked_sub(1))
+        .ok_or("invalid form index")?;
+    let bytes = read_bounded(Path::new(&args[1]), MAX_SOURCE)?;
+    let doc = Document::parse(&bytes).map_err(|e| e.to_string())?;
+    let form = doc
+        .visuals()
+        .iter()
+        .filter_map(|v| match &v.value {
+            goreemark::visual::Visual::Form(f) => Some(f),
+            _ => None,
+        })
+        .nth(index)
+        .ok_or("form not found")?;
+    let mut host = Host::new(form);
+    let mut out = io::stdout().lock();
+    let mut input = io::stdin().lock();
+    fn emit(out: &mut impl Write, value: &serde_json::Value) -> Result<(), String> {
+        let bytes = serde_json::to_vec(value).map_err(|_| "serialization failed")?;
+        if bytes.len() + 1 > MAX_RESPONSE {
+            return Err("response exceeds limit".into());
+        }
+        out.write_all(&bytes)
+            .and_then(|_| out.write_all(b"\n"))
+            .and_then(|_| out.flush())
+            .map_err(|_| "output failed".into())
+    }
+    emit(&mut out, &host.initial())?;
+    loop {
+        let mut line = Vec::new();
+        let count = (&mut input)
+            .take((MAX_REQUEST + 1) as u64)
+            .read_until(b'\n', &mut line)
+            .map_err(|_| "input failed")?;
+        if count == 0 {
+            return Ok(());
+        }
+        if count > MAX_REQUEST {
+            return Err("request exceeds byte limit".into());
+        }
+        if line.last() != Some(&b'\n') {
+            return Err("incomplete request".into());
+        }
+        match host.request(&line) {
+            Some(reply) => emit(&mut out, &reply)?,
+            None => return Ok(()),
+        }
+    }
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|s| s == "form-host") {
+        return host_command(&args);
+    }
     if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
         matches!(
             s,
@@ -328,7 +389,7 @@ fn run() -> Result<(), String> {
         return authenticated_command(&args);
     }
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)");
+        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {
