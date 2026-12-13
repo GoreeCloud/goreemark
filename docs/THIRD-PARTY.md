@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:18:01+00:00 |
+| Last edited | 2026-12-13T10:25:23+00:00 |
 
 Cargo.lock pins crates.io registry checksums. Local package manifests inspected:
 - pulldown-cmark 0.13.6 and pulldown-cmark-escape 0.11.0 — MIT; https://github.com/raphlinus/pulldown-cmark
@@ -132,3 +132,104 @@ Pinned ssh-key 0.7.0 (Apache-2.0 OR MIT), ed25519-dalek 3.0.0 (BSD-3-Clause), up
 | ssh-key | 0.7.0 | Apache-2.0 OR MIT |
 | subtle | 2.6.1 | BSD-3-Clause |
 | universal-hash | 0.6.1 | MIT OR Apache-2.0 |
+
+## dev.10 confidentiality dependencies
+Pinned age 0.13.0 (MIT OR Apache-2.0, https://github.com/str4d/rage), legacy feature for classic X25519 compatibility, and zeroize 1.9.2 (MIT OR Apache-2.0, previously transitive). OSV querybatch 194 locked registry packages: one informational advisory RUSTSEC-2026-0374, basic-toml 0.1.10 unmaintained, via i18n-config and localization proc-macros; no reported security vulnerability in advisory and no patched version identified. Track upstream replacement and independent qualification before release. Registry manifests inspected. Newly locked versions (including optional/target-specific entries):
+
+| Crate | Version | Declared license |
+| --- | --- | --- |
+| age | 0.13.0 | MIT OR Apache-2.0 |
+| age-core | 0.13.0 | MIT OR Apache-2.0 |
+| arc-swap | 1.9.5 | MIT OR Apache-2.0 |
+| base16ct | 1.0.0 | Apache-2.0 OR MIT |
+| base64 | 0.23.1 | MIT OR Apache-2.0 |
+| basic-toml | 0.1.10 | MIT OR Apache-2.0 |
+| bech32 | 0.12.0 | MIT |
+| chacha20poly1305 | 0.11.0 | Apache-2.0 OR MIT |
+| cookie-factory | 0.3.3 | MIT |
+| crypto-bigint | 0.7.12 | Apache-2.0 OR MIT |
+| displaydoc | 0.2.7 | MIT OR Apache-2.0 |
+| elliptic-curve | 0.14.3 | Apache-2.0 OR MIT |
+| ff | 0.14.0 | MIT/Apache-2.0 |
+| find-crate | 0.6.3 | Apache-2.0 OR MIT |
+| fluent | 0.17.0 | Apache-2.0 OR MIT |
+| fluent-bundle | 0.16.0 | Apache-2.0 OR MIT |
+| fluent-langneg | 0.13.1 | Apache-2.0 OR MIT |
+| fluent-syntax | 0.12.0 | Apache-2.0 OR MIT |
+| futures | 0.3.34 | MIT OR Apache-2.0 |
+| futures-channel | 0.3.34 | MIT OR Apache-2.0 |
+| futures-core | 0.3.34 | MIT OR Apache-2.0 |
+| futures-executor | 0.3.34 | MIT OR Apache-2.0 |
+| futures-io | 0.3.34 | MIT OR Apache-2.0 |
+| futures-macro | 0.3.34 | MIT OR Apache-2.0 |
+| futures-sink | 0.3.34 | MIT OR Apache-2.0 |
+| futures-task | 0.3.34 | MIT OR Apache-2.0 |
+| futures-util | 0.3.34 | MIT OR Apache-2.0 |
+| group | 0.14.0 | MIT/Apache-2.0 |
+| hkdf | 0.13.0 | MIT OR Apache-2.0 |
+| hmac | 0.13.0 | MIT OR Apache-2.0 |
+| hpke | 0.15.3 | MIT/Apache-2.0 |
+| i18n-config | 0.4.8 | MIT |
+| i18n-embed | 0.16.0 | MIT |
+| i18n-embed-fl | 0.10.1 | MIT |
+| i18n-embed-impl | 0.8.4 | MIT |
+| intl-memoizer | 0.5.3 | Apache-2.0 OR MIT |
+| intl_pluralrules | 7.0.2 | Apache-2.0/MIT |
+| io_tee | 0.1.1 | MIT OR Apache-2.0 |
+| kem | 0.3.0 | Apache-2.0 OR MIT |
+| lock_api | 0.4.14 | MIT OR Apache-2.0 |
+| log | 0.4.35 | MIT OR Apache-2.0 |
+| mime | 0.3.18 | MIT OR Apache-2.0 |
+| mime_guess | 2.0.5 | MIT |
+| ml-kem | 0.3.8 | Apache-2.0 OR MIT |
+| nom | 8.0.0 | MIT |
+| p256 | 0.14.0 | Apache-2.0 OR MIT |
+| p384 | 0.14.0 | Apache-2.0 OR MIT |
+| p521 | 0.14.1 | Apache-2.0 OR MIT |
+| parking_lot | 0.12.5 | MIT OR Apache-2.0 |
+| parking_lot_core | 0.9.12 | MIT OR Apache-2.0 |
+| pbkdf2 | 0.13.0 | MIT OR Apache-2.0 |
+| pin-project | 1.2.0 | Apache-2.0 OR MIT |
+| pin-project-internal | 1.2.0 | Apache-2.0 OR MIT |
+| pin-project-lite | 0.2.19 | Apache-2.0 OR MIT |
+| primefield | 0.14.0 | Apache-2.0 OR MIT |
+| primeorder | 0.14.0 | Apache-2.0 OR MIT |
+| proc-macro-error-attr3 | 3.1.1 | MIT OR Apache-2.0 |
+| proc-macro-error3 | 3.1.1 | MIT OR Apache-2.0 |
+| rand | 0.10.5 | MIT OR Apache-2.0 |
+| redox_syscall | 0.5.18 | MIT |
+| rust-embed | 8.14.0 | MIT |
+| rust-embed-impl | 8.14.0 | MIT |
+| rust-embed-utils | 8.14.0 | MIT |
+| rustc-hash | 2.1.4 | Apache-2.0 OR MIT |
+| salsa20 | 0.11.0 | MIT OR Apache-2.0 |
+| same-file | 1.0.6 | Unlicense/MIT |
+| scopeguard | 1.2.0 | MIT OR Apache-2.0 |
+| scrypt | 0.12.0 | MIT OR Apache-2.0 |
+| sec1 | 0.8.1 | Apache-2.0 OR MIT |
+| secrecy | 0.10.3 | Apache-2.0 OR MIT |
+| self_cell | 1.3.0 | Apache-2.0 OR GPL-2.0-only |
+| serde | 1.0.230 | MIT OR Apache-2.0 |
+| serde_core | 1.0.230 | MIT OR Apache-2.0 |
+| serde_derive | 1.0.230 | MIT OR Apache-2.0 |
+| sha3 | 0.12.0 | MIT OR Apache-2.0 |
+| slab | 0.4.12 | MIT |
+| smallvec | 1.16.6 | MIT OR Apache-2.0 |
+| strsim | 0.11.1 | MIT |
+| thiserror | 1.0.69 | MIT OR Apache-2.0 |
+| thiserror | 2.0.21 | MIT OR Apache-2.0 |
+| thiserror-impl | 1.0.69 | MIT OR Apache-2.0 |
+| thiserror-impl | 2.0.21 | MIT OR Apache-2.0 |
+| tinystr | 0.8.5 | Unicode-3.0 |
+| toml | 0.5.11 | MIT/Apache-2.0 |
+| turboshake | 0.7.1 | MIT OR Apache-2.0 |
+| type-map | 0.5.1 | MIT/Apache-2.0 |
+| unic-langid | 0.9.6 | MIT OR Apache-2.0 |
+| unic-langid-impl | 0.9.6 | MIT OR Apache-2.0 |
+| walkdir | 2.5.1 | Unlicense/MIT |
+| winapi-util | 0.1.11 | Unlicense OR MIT |
+| wnaf | 0.14.1 | Apache-2.0 OR MIT |
+| x-wing | 0.1.1 | Apache-2.0 OR MIT |
+| x25519-dalek | 3.0.0 | BSD-3-Clause |
+| zerofrom | 0.1.8 | Unicode-3.0 |
+| zerovec | 0.11.9 | Unicode-3.0 |

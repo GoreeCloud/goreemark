@@ -39,3 +39,11 @@ jobs:
         run: python3 tools/check_reactive.py target/release/goreemark
       - name: GMDX independent OpenSSH authentication
         run: python3 tools/check_authentication.py target/release/goreemark
+      - name: GMDX independent age confidentiality
+        run: |
+          set -eu
+          deb="$RUNNER_TEMP/age-interop.deb"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 3000000 https://us.archive.ubuntu.com/ubuntu/pool/universe/a/age/age_1.1.1-1ubuntu0.24.04.3_amd64.deb -o "$deb"
+          echo "22ed034e16d8a7662d94dbb8d9f644f01284c6d87bc6b619903e38ba91125337  $deb" | sha256sum -c -
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/age-interop"
+          python3 tools/check_confidential.py target/release/goreemark "$RUNNER_TEMP/age-interop/usr/bin/age" "$RUNNER_TEMP/age-interop/usr/bin/age-keygen"
