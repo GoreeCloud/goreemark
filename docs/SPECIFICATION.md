@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate, not a stable specification |
-| Internal document revision | rev.7 |
+| Internal document revision | rev.8 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:06:33+00:00 |
+| Last edited | 2026-12-13T10:11:49+00:00 |
 
 ## Encoding and selection
 UTF-8, maximum 256 KiB; reject invalid UTF-8 and C0/C1 control characters except TAB, CR and LF. Preserve original bytes, including CRLF, without normalization. A first line exactly equal to `<!-- goreemark:0.1 -->` (LF/CRLF or EOF) opts into profile 0.1; any other first line beginning `<!-- goreemark:` is rejected. Otherwise interpret as CommonMark (no extensions). The marker is not rendered. Source is partitioned into ordered UTF-8 byte spans; a parent-linked semantic event index complements those spans. This is not yet a full typed, editable concrete syntax tree.
@@ -34,6 +34,7 @@ Exact recognized info strings:
 - gmd:grid
 - gmd:card
 - gmd:section
+- gmd:form
 
 Callout and details payloads are literal text (not parsed as Markdown or expressions), escaped in a pre element. The calculation and structured presentation components use the restricted grammars below. Details renders native HTML details/summary, with fixed title. All other gmd: info strings in the active profile are rejected, not interpreted. Other fences retain ordinary Markdown semantics. Span offsets use UTF-8 bytes in the original source. Unknown future versions fail closed; preserving unsupported components for visual editing is future work.
 
@@ -92,6 +93,33 @@ Renderer emits fixed section/h2 and panel section/h3 markup, with literal escape
 
 Only when a layout is present, the exact compiled stylesheet is inserted in the head and its SHA-256 base64 digest is added to CSP style-src. No unsafe-inline, stylesheet URL, authored CSS or dynamic style attribute. The image allowance remains separate and conditional. Ordinary Markdown and documents without layout components keep their previous stylesheet-free rendering. Other source and renderer limits remain unchanged.
 
+## Local reactive form sessions (experimental dev.8)
+
+The exact opt-in gmd:form fence declares one independent typed form. The first line is title: text. Then 1–16 input declarations followed by a nonempty calculation program with at least one show statement. Input fields use the exact delimiter space-pipe-space. Declaration names follow the existing calculation identifier and reserved-word rules and must be unique. Titles, labels and choice options are nonempty plain text fields, at most 256 UTF-8 bytes, no surrounding whitespace, pipe or controls.
+
+````markdown
+```gmd:form
+title: Budget
+input integer price | Unit cents | 0 | 100000 | 2500
+input slider quantity | Quantity | 1 | 10 | 1 | 4
+input checkbox discount | Discount | false
+input choice plan | Plan | basic | basic | plus
+input text note | Note | 80 | Example
+let total = price * quantity
+show if(discount, total - 500, total)
+show if(plan == "plus", "Plus plan", "Basic plan")
+show note
+```
+````
+
+Integer fields: name, label, min, max, default; signed base-10 integers in [-1,000,000,000, 1,000,000,000], inclusive min/max. Slider fields add step before default; min < max, positive step exactly divides range and default must align from min. Checkbox accepts exactly true/false. Choice includes default followed by 2–8 distinct options; default and updates must equal one option. Text includes positive maximum UTF-8 byte count (1–256) and default literal string, which may be empty and must have no control characters. Defaults cannot include the declaration delimiter. Host-provided text is data, not interpolated program source. No coercion, expression evaluation of input strings, author callbacks or host functions.
+
+The existing bounded eager calculation interpreter runs with typed input bindings preloaded. let variables must not duplicate input names; existing expression, output and statement limits remain (64 nonblank program statements, 2 KiB expression, 256 tokens, depth 32, 8 KiB output). Invalid default evaluation rejects the document. Typed Form records expose schema and defaults; Session holds an independent in-memory snapshot of inputs and computed outputs. A batch of at most 16 distinct updates is validated and evaluated before commit. Any validation or calculation error leaves both old inputs and outputs unchanged. Recalculation evaluates the entire program; no dependency scheduling, lazy branches, hidden/visible rich-content conditions or async callbacks. Conditional text values use the existing eager if expression. Reset restores defaults. No cross-form bindings, storage, submission, telemetry, scripts, network or filesystem effects in the library. At most eight form blocks per document, within 32 visual blocks and 8 KiB per block.
+
+Normal render and package-render emit escaped static default values and results in semantic markup, explicitly labeled static form preview; no HTML input controls, forms or script execution. Guarded edits validate the new schema and defaults. A native host can construct controls from typed schema and drive Session; no native GUI is included in this milestone.
+
+CLI: goreemark react FILE FORM [NAME=VALUE ...] (one-based form index in source order) applies all overrides atomically and prints numbered typed results. goreemark react-session FILE FORM accepts UTF-8 stdin commands set NAME=VALUE, show, reset, quit; outputs current computed results after each successful command, or a reason-only error without state change. Initial defaults are printed first. Each command including terminator must fit 1024 bytes; oversized/invalid UTF-8 commands terminate. EOF ends session. No files written or persistent session state. CLI args, terminal output and shell history are not confidential channels; use synthetic or non-sensitive data. Only .gmd input is supported by these commands; verified package document source can be passed to the library.
+
 ## Rendering contract
 Standalone inert HTML; raw HTML escaped; links rendered as label only, ordinary images as alt text; no author-supplied href/src, no network calls, forms, scripts, or plugin execution. CSP default-src none, base-uri none, form-action none; img-src data: added only when admitted package-local images are emitted; layout style-src hash added only when a compiled layout stylesheet is emitted; fixed title and charset. Task checkboxes disabled. Native details, meter and progress elements may be emitted by the fixed component renderer. No full browser security certification. Event budget 100,000; output cap 4 MiB. Output size checked before each append; parser peak memory and adversarial performance require further qualification.
 
@@ -103,7 +131,7 @@ validate, inspect, source, render and structure accept a trusted local regular n
 The experimental GMDX v1 profile is a deterministic, restricted ZIP32 stored-only container. See [PACKAGE.md](PACKAGE.md) for the normative candidate layout, integrity and CLI contract. The document inside must be a valid opt-in GoreeMark 0.1 document. Package verification never executes or decodes embedded resources; package rendering separately admits explicit static PNG references. SHA-256 checks establish internal consistency only; authentication, signing and encryption are deferred.
 
 ## Deferred
-Full typed CST/visual editing, expanded metadata schemas, decimal arithmetic, inline and cross-block expressions, reactive calculations, nested rich-content layout components, richer package profiles and additional embedded media, URI capability policy, signatures, conversion, native/web SDKs, integration and conformance corpus. No Stable/Anchor claim.
+Full typed CST/visual editing, expanded metadata schemas, decimal arithmetic, inline and cross-block expressions, graphical reactive controls and cross-block reactive state, nested rich-content layout components, richer package profiles and additional embedded media, URI capability policy, signatures, conversion, native/web SDKs, integration and conformance corpus. No Stable/Anchor claim.
 
 ## CommonMark corpus evidence
 Use tools/check_commonmark.py with the external 0.31.2 spec.json (John MacFarlane and contributors, CC BY-SA 4.0; https://spec.commonmark.org/0.31.2/spec.json). Corpus is not vendored. SHA-256 d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20. The local candidate processed 652 examples: 428 exact HTML, 21 equivalent HTML token streams, 203 policy-sensitive differences, zero unexpected under the harness classification, 652 exact source readbacks. Policy-sensitive examples are not counted as conformance passes; they may contain deliberate inert-rendering differences and other discrepancies. No full CommonMark conformance claim.

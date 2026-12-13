@@ -91,14 +91,14 @@ enum Token<'a> {
     Comma,
 }
 
-fn identifier(s: &str) -> bool {
+pub(crate) fn identifier(s: &str) -> bool {
     let mut b = s.bytes();
     s.len() <= 32
         && b.next()
             .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
         && b.all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
-fn reserved(s: &str) -> bool {
+pub(crate) fn reserved(s: &str) -> bool {
     matches!(s, "true" | "false" | "if" | "let" | "show")
 }
 fn lex(mut src: &str) -> Result<Vec<Token<'_>>, CalcError> {
@@ -310,10 +310,15 @@ fn evaluate_expression<'a>(src: &'a str, vars: &Variables<'a>) -> Result<Value, 
 /// Each invocation is an independent scope. No external inputs or effects.
 /// Both operands/branches are evaluated eagerly. All statements must succeed.
 pub fn evaluate(program: &str) -> Result<Vec<Value>, CalcError> {
+    evaluate_seeded(program, Variables::new())
+}
+pub(crate) fn evaluate_seeded<'a>(
+    program: &'a str,
+    mut vars: Variables<'a>,
+) -> Result<Vec<Value>, CalcError> {
     if program.len() > MAX_PROGRAM {
         return Err(CalcError::Limit);
     }
-    let mut vars = Variables::new();
     let mut output = Vec::new();
     let mut size = 0usize;
     for (i, line) in program

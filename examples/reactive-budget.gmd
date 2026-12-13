@@ -1,0 +1,17 @@
+<!-- goreemark:0.1 -->
+# Local budget calculator
+
+```gmd:form
+title: Budget calculator
+input integer unit_cents | Unit price in cents | 0 | 100000 | 2500
+input slider quantity | Quantity | 1 | 10 | 1 | 4
+input checkbox discount | Apply discount | false
+input choice plan | Plan | basic | basic | plus
+input text note | Note | 80 | Example
+let total = unit_cents * quantity
+let payable = if(discount, total - 500, total)
+show payable
+show if(payable <= 12000, "Within budget", "Over budget")
+show if(plan == "plus", "Plus plan", "Basic plan")
+show note
+```

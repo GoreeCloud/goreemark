@@ -7,6 +7,7 @@ pub mod layout;
 pub mod media;
 pub mod metadata;
 pub mod package;
+pub mod reactive;
 pub mod structure;
 pub mod visual;
 use metadata::Metadata;
@@ -89,6 +90,7 @@ pub enum Component {
     Grid,
     Card,
     Section,
+    Form,
 }
 impl Component {
     fn is_visual(self) -> bool {
@@ -103,6 +105,7 @@ impl Component {
                 | Self::Grid
                 | Self::Card
                 | Self::Section
+                | Self::Form
         )
     }
 }
@@ -213,6 +216,7 @@ impl<'a> Document<'a> {
         let mut active = None;
         let mut program = String::new();
         let mut image_count = 0;
+        let mut form_count = 0;
         for (i, (event, span)) in doc.parser().into_offset_iter().enumerate() {
             if i >= MAX_EVENTS {
                 return Err(Error::EventLimit);
@@ -282,6 +286,16 @@ impl<'a> Document<'a> {
                             }
                             let value = visual::parse(kind, &program)
                                 .map_err(|e| visual_error(source, body_offset + start, e))?;
+                            if kind == Component::Form {
+                                form_count += 1;
+                                if form_count > reactive::MAX_FORMS {
+                                    return Err(visual_error(
+                                        source,
+                                        body_offset + start,
+                                        visual::VisualError::Form(reactive::FormError::Limit),
+                                    ));
+                                }
+                            }
                             if kind == Component::Image {
                                 image_count += 1;
                                 if image_count > media::MAX_IMAGE_REFERENCES {
@@ -470,6 +484,7 @@ fn component(info: &str, line: usize) -> Result<Option<Component>, Error> {
         "gmd:grid" => Ok(Some(Component::Grid)),
         "gmd:card" => Ok(Some(Component::Card)),
         "gmd:section" => Ok(Some(Component::Section)),
+        "gmd:form" => Ok(Some(Component::Form)),
         _ => Err(Error::InvalidComponent { line }),
     }
 }
