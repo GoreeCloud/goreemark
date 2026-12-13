@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-12T17:27:01+00:00 |
+| Last edited | 2026-12-13T09:53:30+00:00 |
 
 Cargo.lock pins crates.io registry checksums. Local package manifests inspected:
 - pulldown-cmark 0.13.6 and pulldown-cmark-escape 0.11.0 — MIT; https://github.com/raphlinus/pulldown-cmark
@@ -15,3 +15,51 @@ Cargo.lock pins crates.io registry checksums. Local package manifests inspected:
 Only parser HTML feature enabled; no vendored code, no binary distribution. Retain complete upstream notices and license texts in any distributed artifact as applicable. Registry checksum and manifest inspection are not independent upstream source review or vulnerability clearance. Current advisory scan, upstream issue review, full CommonMark/GFM fixture qualification and distribution notice verification remain required before release. No production installation.
 
 Initial offline lock resolution failed because pulldown-cmark-escape was missing from the local cache. Fetched exact locked registry dependencies through Cargo, then all local builds/tests ran offline. No dependency or registry verification bypass.
+
+## dev.5 package dependency review
+Direct additions: zip 9.9.0 MIT, https://github.com/zip-rs/zip2, no default features; sha2 0.10.9 MIT OR Apache-2.0, https://github.com/RustCrypto/hashes. Older zip 4.6.1 rejected after review of RustSec RUSTSEC-2026-0367, RUSTSEC-2026-0546 and RUSTSEC-2026-0547; 9.9.0 lies in the reported patched range. The project never calls general ZIP extraction APIs, enables no compression/encryption features, and validates the restricted archive before exposing bytes. Current OSV querybatch returned no matches for all 42 locked registry packages; not a comprehensive vulnerability or supply-chain certification. Cargo.lock pins registry checksums; local package manifests inspected. Licenses below include target-specific packages, not all built on Linux. Full notices and artifact redistribution review remain required.
+
+| Crate | Version | Declared license |
+| --- | --- | --- |
+| bitflags | 2.13.2 | MIT OR Apache-2.0 |
+| block-buffer | 0.10.4 | MIT OR Apache-2.0 |
+| bumpalo | 3.20.4 | MIT OR Apache-2.0 |
+| cfg-if | 1.0.5 | MIT OR Apache-2.0 |
+| cfg_aliases | 0.2.2 | MIT |
+| constant_time_eq | 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 |
+| cpufeatures | 0.2.17 | MIT OR Apache-2.0 |
+| crc32fast | 1.5.6 | MIT OR Apache-2.0 |
+| crypto-common | 0.1.7 | MIT OR Apache-2.0 |
+| digest | 0.10.7 | MIT OR Apache-2.0 |
+| equivalent | 1.0.3 | Apache-2.0 OR MIT |
+| generic-array | 0.14.7 | MIT |
+| getrandom | 0.4.4 | MIT OR Apache-2.0 |
+| hashbrown | 0.17.2 | MIT OR Apache-2.0 |
+| indexmap | 2.15.0 | Apache-2.0 OR MIT |
+| js-sys | 0.3.107 | MIT OR Apache-2.0 |
+| libc | 0.2.191 | MIT OR Apache-2.0 |
+| memchr | 2.8.4 | Unlicense OR MIT |
+| nix | 0.32.0 | MIT |
+| proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
+| pulldown-cmark | 0.13.6 | MIT |
+| pulldown-cmark-escape | 0.11.0 | MIT |
+| quote | 1.0.47 | MIT OR Apache-2.0 |
+| r-efi | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
+| rustversion | 1.0.23 | MIT OR Apache-2.0 |
+| sha2 | 0.10.9 | MIT OR Apache-2.0 |
+| syn | 2.0.119 | MIT OR Apache-2.0 |
+| syn | 3.0.10 | MIT OR Apache-2.0 |
+| typed-path | 0.13.0 | MIT OR Apache-2.0 |
+| typenum | 1.20.1 | MIT OR Apache-2.0 |
+| unicase | 2.10.0 | MIT OR Apache-2.0 |
+| unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
+| version_check | 0.9.5 | MIT/Apache-2.0 |
+| wasm-bindgen | 0.2.130 | MIT OR Apache-2.0 |
+| wasm-bindgen-macro | 0.2.130 | MIT OR Apache-2.0 |
+| wasm-bindgen-macro-support | 0.2.130 | MIT OR Apache-2.0 |
+| wasm-bindgen-shared | 0.2.130 | MIT OR Apache-2.0 |
+| windows-link | 0.2.1 | MIT OR Apache-2.0 |
+| windows-sys | 0.61.2 | MIT OR Apache-2.0 |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT |
+| zeroize_derive | 1.5.0 | Apache-2.0 OR MIT |
+| zip | 9.9.0 | MIT |

@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
-use goreemark::{Document, MAX_SOURCE};
+use goreemark::{
+    package::{self, Package},
+    Document, MAX_SOURCE,
+};
 use std::{
     fs::File,
     io::{self, Read, Write},
@@ -7,35 +10,109 @@ use std::{
     process::ExitCode,
 };
 
-fn read_source(path: &Path) -> Result<Vec<u8>, String> {
+fn read_bounded(path: &Path, max: usize) -> Result<Vec<u8>, String> {
     // Reject directories, symlinks and special files. The CLI accepts trusted
     // local paths only; concurrent pathname replacement is not sandboxed.
     let m = std::fs::symlink_metadata(path).map_err(|_| "cannot inspect input file")?;
     if !m.is_file() {
         return Err("input must be a regular, non-symlink file".into());
     }
-    if m.len() > MAX_SOURCE as u64 {
-        return Err("source exceeds byte limit".into());
+    if m.len() > max as u64 {
+        return Err("input exceeds byte limit".into());
     }
     let file = File::open(path).map_err(|_| "cannot open input file")?;
     let mut bytes = Vec::new();
-    file.take((MAX_SOURCE + 1) as u64)
+    file.take((max + 1) as u64)
         .read_to_end(&mut bytes)
         .map_err(|_| "cannot read input file")?;
-    if bytes.len() > MAX_SOURCE {
-        return Err("source exceeds byte limit".into());
+    if bytes.len() > max {
+        return Err("input exceeds byte limit".into());
     }
     Ok(bytes)
+}
+fn package_command(args: &[std::ffi::OsString]) -> Result<(), String> {
+    let command = args
+        .first()
+        .and_then(|s| s.to_str())
+        .ok_or("invalid command")?;
+    let fail = |e: package::PackageError| e.to_string();
+    let mut out = io::stdout().lock();
+    if command == "pack" {
+        if args.len() < 2 || args.len() > package::MAX_RESOURCES + 2 {
+            return Err("usage: goreemark pack DOCUMENT [NAME=FILE ...]".into());
+        }
+        let document = read_bounded(Path::new(&args[1]), MAX_SOURCE)?;
+        let mut resources = Vec::new();
+        let mut total = document.len();
+        for arg in &args[2..] {
+            let arg = arg.to_str().ok_or("resource argument must be UTF-8")?;
+            let (name, path) = arg.split_once('=').ok_or("expected NAME=FILE")?;
+            let remaining = package::MAX_TOTAL
+                .saturating_sub(total)
+                .min(package::MAX_RESOURCE);
+            let bytes = read_bounded(Path::new(path), remaining)?;
+            total += bytes.len();
+            resources.push((name, bytes));
+        }
+        let refs: Vec<_> = resources
+            .iter()
+            .map(|(name, bytes)| (*name, bytes.as_slice()))
+            .collect();
+        let bytes = package::pack(&document, &refs).map_err(fail)?;
+        // Verify the producer output against the reader before writing stdout.
+        Package::open(&bytes).map_err(fail)?;
+        return out.write_all(&bytes).map_err(|_| "output failed".into());
+    }
+    let expected = if command == "package-get" { 3 } else { 2 };
+    if args.len() != expected {
+        return Err("usage: goreemark package-verify|package-inspect|package-render FILE; package-get FILE ENTRY".into());
+    }
+    let bytes = read_bounded(Path::new(&args[1]), package::MAX_ARCHIVE)?;
+    let p = Package::open(&bytes).map_err(fail)?;
+    match command {
+        "package-verify" => writeln!(
+            out,
+            "valid gmdx:1 ({} entries, SHA-256 consistency only)",
+            p.entries().len()
+        ),
+        "package-inspect" => {
+            writeln!(out, "profile=gmdx:1\nentries={}", p.entries().len())
+                .map_err(|_| "output failed")?;
+            for entry in p.entries() {
+                writeln!(out, "{} {} {}", entry.sha256, entry.size, entry.name)
+                    .map_err(|_| "output failed")?;
+            }
+            Ok(())
+        }
+        "package-get" => {
+            let name = args[2].to_str().ok_or("entry name must be UTF-8")?;
+            out.write_all(p.get(name).map_err(fail)?)
+        }
+        "package-render" => {
+            let doc = Document::parse(p.document()).map_err(|e| e.to_string())?;
+            out.write_all(doc.render_html().map_err(|e| e.to_string())?.as_bytes())
+        }
+        _ => Err(io::Error::other("unknown command")),
+    }
+    .map_err(|_| "output failed".into())
 }
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.");
+        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; resources are not auto-opened.");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {
         println!("goreemark {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
+    }
+    if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
+        matches!(
+            s,
+            "pack" | "package-verify" | "package-inspect" | "package-render" | "package-get"
+        )
+    }) {
+        return package_command(&args);
     }
     if args.len() != 2 {
         return Err("usage: goreemark <validate|inspect|render|source|structure> FILE".into());
@@ -47,7 +124,7 @@ fn run() -> Result<(), String> {
     ) {
         return Err("unknown command".into());
     }
-    let bytes = read_source(Path::new(&args[1]))?;
+    let bytes = read_bounded(Path::new(&args[1]), MAX_SOURCE)?;
     let doc = Document::parse(&bytes).map_err(|e| e.to_string())?;
     let mut out = io::stdout().lock();
     match command {

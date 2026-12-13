@@ -72,3 +72,66 @@ fn cli_round_trip_and_denial() {
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn package_cli_roundtrip_and_fail_closed() {
+    let dir = std::env::temp_dir().join(format!(
+        "gmdx-test-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let doc = dir.join("test.gmd");
+    let res = dir.join("resource.bin");
+    let pkg = dir.join("test.gmdx");
+    let body = b"<!-- goreemark:0.1 -->\r\n# Test\r\n";
+    fs::write(&doc, body).unwrap();
+    fs::write(&res, [0, 255, 1, 2]).unwrap();
+    let bin = env!("CARGO_BIN_EXE_goreemark");
+    let pack = || {
+        Command::new(bin)
+            .arg("pack")
+            .arg(&doc)
+            .arg(format!("sample.bin={}", res.display()))
+            .output()
+            .unwrap()
+    };
+    let result = pack();
+    assert!(result.status.success(), "{:?}", result.stderr);
+    assert_eq!(result.stdout, pack().stdout);
+    fs::write(&pkg, &result.stdout).unwrap();
+    let run = |cmd: &str, extra: &[&str]| {
+        Command::new(bin)
+            .arg(cmd)
+            .arg(&pkg)
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    assert!(run("package-verify", &[]).status.success());
+    assert!(String::from_utf8(run("package-inspect", &[]).stdout)
+        .unwrap()
+        .contains("resources/sample.bin"));
+    assert_eq!(run("package-get", &["document.gmd"]).stdout, body);
+    assert_eq!(
+        run("package-get", &["resources/sample.bin"]).stdout,
+        [0, 255, 1, 2]
+    );
+    assert!(String::from_utf8(run("package-render", &[]).stdout)
+        .unwrap()
+        .contains("<h1>Test</h1>"));
+    let bad = run("package-get", &["../outside"]);
+    assert!(!bad.status.success());
+    assert!(bad.stdout.is_empty());
+    let mut z = result.stdout;
+    z.push(0);
+    fs::write(&pkg, &z).unwrap();
+    let bad = run("package-get", &["document.gmd"]);
+    assert!(!bad.status.success());
+    assert!(bad.stdout.is_empty());
+    assert_eq!(fs::read(&doc).unwrap(), body);
+    fs::remove_dir_all(&dir).unwrap();
+}
