@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.8 |
+| Internal document revision | rev.9 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:06:33+00:00 |
+| Last edited | 2026-12-13T10:11:49+00:00 |
 
 
 **Development candidate:** versioned opt-in profile, CommonMark parsing, GFM-style table/strike/task subset, fixed callouts and native details, exact source readback, component byte spans, bounded inert HTML, and validate/inspect/render/source CLI. Not merged or released.
@@ -34,3 +34,6 @@ Explicit gmd:image with resource, required alt and optional caption; standalone 
 
 ## Declarative layouts (dev.7)
 Text-only columns, grids, cards and sections; typed strict schemas, fixed hash-authorized CSS, responsive stacking and print-media rules. See examples/layouts.gmd and tools/check_layout.py. No custom CSS, nested rich content, independent visual/accessibility certification or release.
+
+## Local reactive forms (dev.8)
+Typed integer, slider, checkbox, text and choice declarations; local library sessions with atomic input validation and recomputation, conditional values, reset and CLI react/react-session. HTML export remains inert with default-value preview. See examples/reactive-budget.gmd and tools/check_reactive.py. No browser/native graphical controls, persistence or external transmission.

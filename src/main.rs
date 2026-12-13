@@ -93,10 +93,107 @@ fn package_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     }
     .map_err(|_| "output failed".into())
 }
+fn write_snapshot(
+    out: &mut impl Write,
+    snapshot: &goreemark::reactive::Snapshot,
+) -> Result<(), String> {
+    for (i, v) in snapshot.outputs.iter().enumerate() {
+        writeln!(out, "{}: {:?}", i + 1, v).map_err(|_| "output failed")?;
+    }
+    Ok(())
+}
+fn reactive_command(args: &[std::ffi::OsString]) -> Result<(), String> {
+    let interactive = args[0] == "react-session";
+    if args.len() < 3
+        || args.len() > 3 + goreemark::reactive::MAX_INPUTS
+        || (interactive && args.len() != 3)
+    {
+        return Err(
+            "usage: goreemark react FILE FORM [NAME=VALUE ...]; goreemark react-session FILE FORM"
+                .into(),
+        );
+    }
+    let index = args[2]
+        .to_str()
+        .and_then(|s| s.parse::<usize>().ok())
+        .and_then(|i| i.checked_sub(1))
+        .ok_or("FORM must be a one-based form index")?;
+    let data = read_bounded(Path::new(&args[1]), MAX_SOURCE)?;
+    let doc = Document::parse(&data).map_err(|e| e.to_string())?;
+    let form = doc
+        .visuals()
+        .iter()
+        .filter_map(|v| match &v.value {
+            goreemark::visual::Visual::Form(form) => Some(form),
+            _ => None,
+        })
+        .nth(index)
+        .ok_or("form not found")?;
+    let mut session = form.session();
+    let mut out = io::stdout().lock();
+    if !interactive {
+        let updates = args[3..]
+            .iter()
+            .map(|arg| {
+                arg.to_str()
+                    .and_then(|s| s.split_once('='))
+                    .ok_or("expected NAME=VALUE")
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        session.apply_text(&updates).map_err(|e| e.to_string())?;
+        return write_snapshot(&mut out, session.snapshot());
+    }
+    use std::io::BufRead;
+    let mut input = io::stdin().lock();
+    write_snapshot(&mut out, session.snapshot())?;
+    out.flush().map_err(|_| "output failed")?;
+    loop {
+        let mut line = Vec::new();
+        let count = (&mut input)
+            .take(1025)
+            .read_until(b'\n', &mut line)
+            .map_err(|_| "input failed")?;
+        if count == 0 {
+            return Ok(());
+        }
+        if count > 1024 {
+            return Err("session command exceeds byte limit".into());
+        }
+        let line = std::str::from_utf8(&line).map_err(|_| "session command must be UTF-8")?;
+        let line = line.strip_suffix('\n').unwrap_or(line);
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let result = match line {
+            "quit" => return Ok(()),
+            "show" => Ok(()),
+            "reset" => {
+                session.reset();
+                Ok(())
+            }
+            _ => {
+                if let Some((name, value)) =
+                    line.strip_prefix("set ").and_then(|s| s.split_once('='))
+                {
+                    session
+                        .apply_text(&[(name, value)])
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                } else {
+                    Err("expected set NAME=VALUE, show, reset or quit".into())
+                }
+            }
+        };
+        match result {
+            Ok(()) => write_snapshot(&mut out, session.snapshot())?,
+            Err(e) => writeln!(out, "error: {e}").map_err(|_| "output failed")?,
+        }
+        out.flush().map_err(|_| "output failed")?;
+    }
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.");
+        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {
@@ -110,6 +207,12 @@ fn run() -> Result<(), String> {
         )
     }) {
         return package_command(&args);
+    }
+    if args
+        .first()
+        .is_some_and(|s| s == "react" || s == "react-session")
+    {
+        return reactive_command(&args);
     }
     if args.len() != 2 {
         return Err("usage: goreemark <validate|inspect|render|source|structure> FILE".into());
