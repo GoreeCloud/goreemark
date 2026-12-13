@@ -88,10 +88,7 @@ fn package_command(args: &[std::ffi::OsString]) -> Result<(), String> {
             let name = args[2].to_str().ok_or("entry name must be UTF-8")?;
             out.write_all(p.get(name).map_err(fail)?)
         }
-        "package-render" => {
-            let doc = Document::parse(p.document()).map_err(|e| e.to_string())?;
-            out.write_all(doc.render_html().map_err(|e| e.to_string())?.as_bytes())
-        }
+        "package-render" => out.write_all(p.render_html().map_err(|e| e.to_string())?.as_bytes()),
         _ => Err(io::Error::other("unknown command")),
     }
     .map_err(|_| "output failed".into())
@@ -99,7 +96,7 @@ fn package_command(args: &[std::ffi::OsString]) -> Result<(), String> {
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; resources are not auto-opened.");
+        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {

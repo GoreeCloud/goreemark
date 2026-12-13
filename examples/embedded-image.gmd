@@ -1,0 +1,8 @@
+<!-- goreemark:0.1 -->
+# Offline image example
+
+```gmd:image
+resource: sample.png
+alt: A red and blue checkerboard
+caption: Synthetic example image
+```

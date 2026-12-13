@@ -58,7 +58,7 @@ pub struct Package {
     files: BTreeMap<String, Vec<u8>>,
     entries: Vec<Entry>,
 }
-fn valid_resource_name(name: &str) -> bool {
+pub(crate) fn valid_resource_name(name: &str) -> bool {
     // Flat portable lower-case ASCII names; no hidden files, separators or devices.
     let Some(first) = name.bytes().next() else {
         return false;
@@ -309,6 +309,10 @@ impl Package {
             .get(name)
             .map(Vec::as_slice)
             .ok_or(PackageError::Missing)
+    }
+    /// Resolve only explicitly referenced, admitted PNG images from this verified package.
+    pub fn render_html(&self) -> Result<String, crate::Error> {
+        Document::parse(self.document())?.render_with_package(Some(self))
     }
     pub fn document(&self) -> &[u8] {
         &self.files[DOCUMENT]
