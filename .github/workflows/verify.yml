@@ -37,3 +37,5 @@ jobs:
         run: python3 tools/check_layout.py target/release/goreemark
       - name: Reactive form CLI and transactional state
         run: python3 tools/check_reactive.py target/release/goreemark
+      - name: GMDX independent OpenSSH authentication
+        run: python3 tools/check_authentication.py target/release/goreemark
