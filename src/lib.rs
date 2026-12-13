@@ -5,6 +5,7 @@ use std::{fmt, ops::Range};
 pub mod expression;
 pub mod metadata;
 pub mod structure;
+pub mod visual;
 use metadata::Metadata;
 use structure::{Edit, Structure};
 
@@ -31,6 +32,10 @@ pub enum Error {
         line: usize,
         reason: expression::CalcError,
     },
+    InvalidVisual {
+        line: usize,
+        reason: visual::VisualError,
+    },
 }
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -44,6 +49,9 @@ impl fmt::Display for Error {
             Self::InvalidStructure => write!(f, "invalid parser source structure"),
             Self::InvalidEdit => write!(f, "invalid or stale source edit"),
             Self::InvalidControl => write!(f, "unsupported control character"),
+            Self::InvalidVisual { line, reason } => {
+                write!(f, "visual component at line {line}: {reason}")
+            }
             Self::InvalidCalculation { line, reason } => {
                 write!(f, "calculation at line {line}: {reason}")
             }
@@ -67,6 +75,18 @@ pub enum Component {
     Warning,
     Details,
     Calculation,
+    DataTable,
+    BarChart,
+    Progress,
+    Quiz,
+}
+impl Component {
+    fn is_visual(self) -> bool {
+        matches!(
+            self,
+            Self::DataTable | Self::BarChart | Self::Progress | Self::Quiz
+        )
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
@@ -86,6 +106,7 @@ pub struct Document<'a> {
     profile: Profile,
     blocks: Vec<Block>,
     calculations: Vec<Calculation>,
+    visuals: Vec<visual::VisualBlock>,
     body_offset: usize,
     metadata: Metadata<'a>,
     structure: Structure,
@@ -103,6 +124,9 @@ impl<'a> Document<'a> {
 
     pub fn calculations(&self) -> &[Calculation] {
         &self.calculations
+    }
+    pub fn visuals(&self) -> &[visual::VisualBlock] {
+        &self.visuals
     }
     pub fn metadata(&self) -> &Metadata<'a> {
         &self.metadata
@@ -162,6 +186,7 @@ impl<'a> Document<'a> {
             profile,
             blocks: Vec::new(),
             calculations: Vec::new(),
+            visuals: Vec::new(),
             body_offset,
             metadata,
             structure: Structure::default(),
@@ -200,6 +225,17 @@ impl<'a> Document<'a> {
                     }
                     program.push_str(&text);
                 }
+                Event::Text(text) if active.is_some_and(|(kind, _)| kind.is_visual()) => {
+                    let start = active.map(|(_, start)| start).unwrap_or(0);
+                    if text.len() > visual::MAX_PAYLOAD.saturating_sub(program.len()) {
+                        return Err(visual_error(
+                            source,
+                            body_offset + start,
+                            visual::VisualError::Limit,
+                        ));
+                    }
+                    program.push_str(&text);
+                }
                 Event::End(TagEnd::CodeBlock) => {
                     if let Some((kind, start)) = active.take() {
                         if kind == Component::Calculation {
@@ -215,6 +251,21 @@ impl<'a> Document<'a> {
                             doc.calculations.push(Calculation {
                                 span: body_offset + start..body_offset + span.end,
                                 values,
+                            });
+                        }
+                        if kind.is_visual() {
+                            if doc.visuals.len() >= visual::MAX_VISUALS {
+                                return Err(visual_error(
+                                    source,
+                                    body_offset + start,
+                                    visual::VisualError::Limit,
+                                ));
+                            }
+                            let value = visual::parse(kind, &program)
+                                .map_err(|e| visual_error(source, body_offset + start, e))?;
+                            doc.visuals.push(visual::VisualBlock {
+                                span: body_offset + start..body_offset + span.end,
+                                value,
                             });
                         }
                         doc.blocks.push(Block {
@@ -244,6 +295,7 @@ impl<'a> Document<'a> {
         let mut safe = Vec::new();
         let mut active_component = None;
         let mut calculations = self.calculations.iter();
+        let mut visuals = self.visuals.iter();
         for (i, event) in self.parser().enumerate() {
             if i >= MAX_EVENTS {
                 return Err(Error::EventLimit);
@@ -253,6 +305,12 @@ impl<'a> Document<'a> {
                     if self.profile == Profile::GoreeMark01 && info.starts_with("gmd:") =>
                 {
                     let kind = component(&info, 0)?.ok_or(Error::InvalidComponent { line: 0 })?;
+                    if kind.is_visual() {
+                        let item = visuals.next().ok_or(Error::InvalidStructure)?;
+                        visual::render(&item.value, &mut safe);
+                        active_component = Some(kind);
+                        continue;
+                    }
                     let markup = match kind {
                         Component::Note => "<aside><p><strong>Note</strong></p><pre>",
                         Component::Tip => "<aside><p><strong>Tip</strong></p><pre>",
@@ -261,6 +319,7 @@ impl<'a> Document<'a> {
                         Component::Calculation => {
                             "<section><p><strong>Calculation</strong></p><pre>"
                         }
+                        _ => return Err(Error::InvalidStructure),
                     };
                     safe.push(Event::Html(CowStr::Borrowed(markup)));
                     active_component = Some(kind);
@@ -279,11 +338,15 @@ impl<'a> Document<'a> {
                     let close = match active_component.take() {
                         Some(Component::Details) => "</pre></details>",
                         Some(Component::Calculation) => "</pre></section>",
+                        Some(kind) if kind.is_visual() => continue,
                         _ => "</pre></aside>",
                     };
                     safe.push(Event::Html(CowStr::Borrowed(close)));
                 }
-                Event::Text(_) if active_component == Some(Component::Calculation) => {}
+                Event::Text(_)
+                    if active_component
+                        .is_some_and(|kind| kind == Component::Calculation || kind.is_visual()) => {
+                }
                 Event::Html(s) | Event::InlineHtml(s) => safe.push(Event::Text(s)),
                 Event::Start(Tag::Link { .. }) | Event::End(TagEnd::Link) => {}
                 Event::Start(Tag::Image { .. }) => {
@@ -311,6 +374,10 @@ fn component(info: &str, line: usize) -> Result<Option<Component>, Error> {
         "gmd:callout warning" => Ok(Some(Component::Warning)),
         "gmd:details" => Ok(Some(Component::Details)),
         "gmd:calc" => Ok(Some(Component::Calculation)),
+        "gmd:table" => Ok(Some(Component::DataTable)),
+        "gmd:chart bar" => Ok(Some(Component::BarChart)),
+        "gmd:progress" => Ok(Some(Component::Progress)),
+        "gmd:quiz" => Ok(Some(Component::Quiz)),
         _ => Err(Error::InvalidComponent { line }),
     }
 }
@@ -318,6 +385,11 @@ fn component(info: &str, line: usize) -> Result<Option<Component>, Error> {
 fn calculation_error(source: &str, start: usize, reason: expression::CalcError) -> Error {
     let line = source[..start].bytes().filter(|&b| b == b'\n').count() + 1;
     Error::InvalidCalculation { line, reason }
+}
+
+fn visual_error(source: &str, start: usize, reason: visual::VisualError) -> Error {
+    let line = source[..start].bytes().filter(|&b| b == b'\n').count() + 1;
+    Error::InvalidVisual { line, reason }
 }
 
 struct BoundedHtml<'a>(&'a mut String);

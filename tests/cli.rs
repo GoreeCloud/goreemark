@@ -52,6 +52,23 @@ fn cli_round_trip_and_denial() {
         .unwrap()
         .contains("arithmetic"));
     assert_eq!(fs::read(&path).unwrap(), invalid);
+    let visual =
+        b"<!-- goreemark:0.1 -->\n```gmd:progress\nlabel: Reading\nvalue: 3\nmax: 5\n```\n";
+    fs::write(&path, visual).unwrap();
+    assert!(run("validate").status.success());
+    let output = run("render");
+    assert!(output.status.success());
+    assert!(String::from_utf8(output.stdout)
+        .unwrap()
+        .contains("<progress value=\"3\" max=\"5\">"));
+    assert_eq!(run("source").stdout, visual);
+    let invalid =
+        b"<!-- goreemark:0.1 -->\n```gmd:progress\nlabel: Reading\nvalue: 3\nmax: 0\n```\n";
+    fs::write(&path, invalid).unwrap();
+    let output = run("render");
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    assert_eq!(fs::read(&path).unwrap(), invalid);
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir).unwrap();
 }
