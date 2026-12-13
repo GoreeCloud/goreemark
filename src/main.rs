@@ -30,7 +30,7 @@ fn read_source(path: &Path) -> Result<Vec<u8>, String> {
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        println!("goreemark <validate|inspect|render|source> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.");
+        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {
@@ -38,10 +38,13 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
     if args.len() != 2 {
-        return Err("usage: goreemark <validate|inspect|render|source> FILE".into());
+        return Err("usage: goreemark <validate|inspect|render|source|structure> FILE".into());
     }
     let command = args[0].to_str().ok_or("invalid command")?;
-    if !matches!(command, "validate" | "inspect" | "render" | "source") {
+    if !matches!(
+        command,
+        "validate" | "inspect" | "render" | "source" | "structure"
+    ) {
         return Err("unknown command".into());
     }
     let bytes = read_source(Path::new(&args[1]))?;
@@ -61,6 +64,24 @@ fn run() -> Result<(), String> {
             for b in doc.components() {
                 writeln!(out, "{:?} {}..{}", b.kind, b.span.start, b.span.end)
                     .map_err(|_| "output failed")?;
+            }
+            Ok(())
+        }
+        "structure" => {
+            writeln!(
+                out,
+                "nodes={}\nsegments={}",
+                doc.structure().nodes().len(),
+                doc.structure().segments().len()
+            )
+            .map_err(|_| "output failed")?;
+            for (i, node) in doc.structure().nodes().iter().enumerate() {
+                writeln!(
+                    out,
+                    "{} {:?} parent={:?} {}..{}",
+                    i, node.kind, node.parent, node.span.start, node.span.end
+                )
+                .map_err(|_| "output failed")?;
             }
             Ok(())
         }

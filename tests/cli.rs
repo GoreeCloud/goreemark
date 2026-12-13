@@ -17,6 +17,11 @@ fn cli_round_trip_and_denial() {
     let bin = env!("CARGO_BIN_EXE_goreemark");
     let run = |cmd: &str| Command::new(bin).arg(cmd).arg(&path).output().unwrap();
     assert!(run("validate").status.success());
+    let structure = run("structure");
+    assert!(structure.status.success());
+    assert!(String::from_utf8(structure.stdout)
+        .unwrap()
+        .contains("Container(Heading(H1))"));
     assert_eq!(run("source").stdout, bytes);
     assert!(String::from_utf8(run("render").stdout)
         .unwrap()

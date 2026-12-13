@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-12T17:27:01+00:00 |
+| Last edited | 2026-12-13T09:39:31+00:00 |
 
 
 Planning milestones, not release dates:
@@ -18,3 +18,6 @@ Planning milestones, not release dates:
 6. Deliver reusable native/WASM SDKs and compatible application/editor integrations. Qualify accessibility, performance, security, recovery and applicable platform contracts.
 
 Milestones 1–2 have a limited experimental core candidate; full grammar, conformance, editable CST and interoperability gates remain open. No official release. Exact-revision evidence, independent review, documented licenses and tests are required before release.
+
+## Experimental source structure (dev.2)
+Parent-linked event index, complete byte partition, guarded body edits and optional strict metadata are implemented in the library. The CLI structure command reports node types and offsets without metadata values. The new CommonMark comparison harness distinguishes exact, equivalent and policy-sensitive output; no full conformance claim. Full editable CST, general metadata, packages, and host integrations remain open.
