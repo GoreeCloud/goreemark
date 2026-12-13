@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.5 |
+| Internal document revision | rev.6 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T09:48:01+00:00 |
+| Last edited | 2026-12-13T09:53:30+00:00 |
 
 
 **Simple to write. Powerful to render.**
@@ -38,3 +38,7 @@ Restricted opt-in gmd:calc fences provide immutable scoped variables, checked i6
 
 ## Structured visual components (dev.4)
 Experimental typed tables, nonnegative integer bar charts with exact numeric fallback, native progress and answer-reveal quizzes. See examples/learning-dashboard.gmd and docs/SPECIFICATION.md. Fixed markup, escaped text, strict schemas and bounds; no reactive state or external resources. No release.
+
+## Portable document packages (dev.5)
+Experimental stored-only canonical ZIP32 GMDX v1, SHA-256 manifest, bounded resource packaging and fully validated stdout-only entry retrieval. See [package specification](docs/PACKAGE.md).
+No signatures, encryption, automatic resource resolution or general ZIP import. Rust 1.99 baseline; 1.99.1 tested. No release.

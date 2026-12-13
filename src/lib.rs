@@ -4,6 +4,7 @@ use pulldown_cmark::{html, CodeBlockKind, CowStr, Event, Options, Parser, Tag, T
 use std::{fmt, ops::Range};
 pub mod expression;
 pub mod metadata;
+pub mod package;
 pub mod structure;
 pub mod visual;
 use metadata::Metadata;

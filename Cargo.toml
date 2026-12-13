@@ -1,8 +1,8 @@
 [package]
 name = "goreemark"
-version = "0.1.0-dev.4"
+version = "0.1.0-dev.5"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.99"
 license = "Apache-2.0"
 description = "Offline-first GoreeMark document profile and inert HTML renderer"
 repository = "https://github.com/GoreeCloud/goreemark"
@@ -10,3 +10,5 @@ publish = false
 
 [dependencies]
 pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
+zip = { version = "=9.9.0", default-features = false }
+sha2 = "=0.10.9"
