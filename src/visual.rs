@@ -52,6 +52,11 @@ pub enum Visual {
         value: u32,
         max: u32,
     },
+    Image {
+        resource: String,
+        alt: String,
+        caption: Option<String>,
+    },
     Quiz {
         question: String,
         choices: Vec<String>,
@@ -178,6 +183,25 @@ pub(crate) fn parse(kind: Component, input: &str) -> Result<Visual, VisualError>
             }
             Ok(Visual::Progress { label, value, max })
         }
+        Component::Image => {
+            let resource = prefixed(lines.next(), "resource: ")?;
+            if !crate::package::valid_resource_name(&resource) || !resource.ends_with(".png") {
+                return Err(VisualError::Syntax);
+            }
+            let alt = prefixed(lines.next(), "alt: ")?;
+            let caption = lines
+                .next()
+                .map(|line| prefixed(Some(line), "caption: "))
+                .transpose()?;
+            if lines.next().is_some() {
+                return Err(VisualError::Syntax);
+            }
+            Ok(Visual::Image {
+                resource,
+                alt,
+                caption,
+            })
+        }
         Component::Quiz => {
             let question = prefixed(lines.next(), "question: ")?;
             let mut choices = Vec::new();
@@ -283,6 +307,17 @@ pub(crate) fn render(value: &Visual, out: &mut Vec<Event<'_>>) {
             markup(out, "</label> ");
             text(out, format!("{value} / {max}"));
             markup(out, "</p>\n");
+        }
+        Visual::Image { alt, caption, .. } => {
+            markup(out, "<figure><p>[Image: ");
+            text(out, alt);
+            markup(out, "]</p>");
+            if let Some(caption) = caption {
+                markup(out, "<figcaption>");
+                text(out, caption);
+                markup(out, "</figcaption>");
+            }
+            markup(out, "</figure>\n");
         }
         Visual::Quiz {
             question,
