@@ -1,0 +1,45 @@
+<!-- goreemark:0.1 -->
+<!-- gmd:meta
+title: Family learning progress
+language: en-US
+-->
+# Family learning progress
+
+```gmd:table
+title: Reading plan
+Topic | Status | Sessions
+Science | Started | 2
+History | Complete | 4
+Math | Planned | 0
+```
+
+```gmd:chart bar
+title: Study sessions
+Monday | 2
+Tuesday | 4
+Wednesday | 3
+Thursday | 5
+Friday | 2
+```
+
+```gmd:progress
+label: Weekly goal
+value: 16
+max: 20
+```
+
+```gmd:quiz
+question: How many minutes are in two hours?
+choice: 60
+choice: 90
+choice: 120
+answer: 3
+explanation: Each hour contains 60 minutes, so two hours contain 120 minutes.
+```
+
+```gmd:calc
+let completed = 16
+let target = 20
+show target - completed
+show if(completed >= target, "Goal reached", "Keep learning")
+```
