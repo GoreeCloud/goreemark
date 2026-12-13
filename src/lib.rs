@@ -2,6 +2,7 @@
 //! Bounded, inert document rendering. No filesystem or network access.
 use pulldown_cmark::{html, CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
 use std::{fmt, ops::Range};
+pub mod expression;
 pub mod metadata;
 pub mod structure;
 use metadata::Metadata;
@@ -23,7 +24,13 @@ pub enum Error {
     InvalidMetadata,
     InvalidStructure,
     InvalidEdit,
-    InvalidComponent { line: usize },
+    InvalidComponent {
+        line: usize,
+    },
+    InvalidCalculation {
+        line: usize,
+        reason: expression::CalcError,
+    },
 }
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -37,6 +44,9 @@ impl fmt::Display for Error {
             Self::InvalidStructure => write!(f, "invalid parser source structure"),
             Self::InvalidEdit => write!(f, "invalid or stale source edit"),
             Self::InvalidControl => write!(f, "unsupported control character"),
+            Self::InvalidCalculation { line, reason } => {
+                write!(f, "calculation at line {line}: {reason}")
+            }
             Self::InvalidComponent { line } => {
                 write!(f, "invalid GoreeMark component at line {line}")
             }
@@ -56,11 +66,17 @@ pub enum Component {
     Tip,
     Warning,
     Details,
+    Calculation,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
     pub kind: Component,
     pub span: Range<usize>,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Calculation {
+    pub span: Range<usize>,
+    pub values: Vec<expression::Value>,
 }
 /// Borrows original bytes, with a lossless partition and parent-linked event index.
 #[derive(Debug)]
@@ -69,6 +85,7 @@ pub struct Document<'a> {
     body: &'a str,
     profile: Profile,
     blocks: Vec<Block>,
+    calculations: Vec<Calculation>,
     body_offset: usize,
     metadata: Metadata<'a>,
     structure: Structure,
@@ -84,6 +101,9 @@ impl<'a> Document<'a> {
         &self.blocks
     }
 
+    pub fn calculations(&self) -> &[Calculation] {
+        &self.calculations
+    }
     pub fn metadata(&self) -> &Metadata<'a> {
         &self.metadata
     }
@@ -141,12 +161,14 @@ impl<'a> Document<'a> {
             body,
             profile,
             blocks: Vec::new(),
+            calculations: Vec::new(),
             body_offset,
             metadata,
             structure: Structure::default(),
         };
         // Parse once to validate structure and bounded event count; preserve spans.
         let mut active = None;
+        let mut program = String::new();
         for (i, (event, span)) in doc.parser().into_offset_iter().enumerate() {
             if i >= MAX_EVENTS {
                 return Err(Error::EventLimit);
@@ -164,10 +186,37 @@ impl<'a> Document<'a> {
                     })?;
                     if let Some(kind) = kind {
                         active = Some((kind, span.start));
+                        program.clear();
                     }
+                }
+                Event::Text(text) if matches!(active, Some((Component::Calculation, _))) => {
+                    let start = active.map(|(_, start)| start).unwrap_or(0);
+                    if text.len() > expression::MAX_PROGRAM.saturating_sub(program.len()) {
+                        return Err(calculation_error(
+                            source,
+                            body_offset + start,
+                            expression::CalcError::Limit,
+                        ));
+                    }
+                    program.push_str(&text);
                 }
                 Event::End(TagEnd::CodeBlock) => {
                     if let Some((kind, start)) = active.take() {
+                        if kind == Component::Calculation {
+                            if doc.calculations.len() >= expression::MAX_CALCULATIONS {
+                                return Err(calculation_error(
+                                    source,
+                                    body_offset + start,
+                                    expression::CalcError::Limit,
+                                ));
+                            }
+                            let values = expression::evaluate(&program)
+                                .map_err(|e| calculation_error(source, body_offset + start, e))?;
+                            doc.calculations.push(Calculation {
+                                span: body_offset + start..body_offset + span.end,
+                                values,
+                            });
+                        }
                         doc.blocks.push(Block {
                             kind,
                             span: body_offset + start..body_offset + span.end,
@@ -194,6 +243,7 @@ impl<'a> Document<'a> {
     pub fn render_html(&self) -> Result<String, Error> {
         let mut safe = Vec::new();
         let mut active_component = None;
+        let mut calculations = self.calculations.iter();
         for (i, event) in self.parser().enumerate() {
             if i >= MAX_EVENTS {
                 return Err(Error::EventLimit);
@@ -208,18 +258,32 @@ impl<'a> Document<'a> {
                         Component::Tip => "<aside><p><strong>Tip</strong></p><pre>",
                         Component::Warning => "<aside><p><strong>Warning</strong></p><pre>",
                         Component::Details => "<details><summary>Details</summary><pre>",
+                        Component::Calculation => {
+                            "<section><p><strong>Calculation</strong></p><pre>"
+                        }
                     };
                     safe.push(Event::Html(CowStr::Borrowed(markup)));
                     active_component = Some(kind);
+                    if kind == Component::Calculation {
+                        let calculation = calculations.next().ok_or(Error::InvalidStructure)?;
+                        let text = calculation
+                            .values
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        safe.push(Event::Text(CowStr::from(text)));
+                    }
                 }
                 Event::End(TagEnd::CodeBlock) if active_component.is_some() => {
-                    let close = if active_component.take() == Some(Component::Details) {
-                        "</pre></details>"
-                    } else {
-                        "</pre></aside>"
+                    let close = match active_component.take() {
+                        Some(Component::Details) => "</pre></details>",
+                        Some(Component::Calculation) => "</pre></section>",
+                        _ => "</pre></aside>",
                     };
                     safe.push(Event::Html(CowStr::Borrowed(close)));
                 }
+                Event::Text(_) if active_component == Some(Component::Calculation) => {}
                 Event::Html(s) | Event::InlineHtml(s) => safe.push(Event::Text(s)),
                 Event::Start(Tag::Link { .. }) | Event::End(TagEnd::Link) => {}
                 Event::Start(Tag::Image { .. }) => {
@@ -246,8 +310,14 @@ fn component(info: &str, line: usize) -> Result<Option<Component>, Error> {
         "gmd:callout tip" => Ok(Some(Component::Tip)),
         "gmd:callout warning" => Ok(Some(Component::Warning)),
         "gmd:details" => Ok(Some(Component::Details)),
+        "gmd:calc" => Ok(Some(Component::Calculation)),
         _ => Err(Error::InvalidComponent { line }),
     }
+}
+
+fn calculation_error(source: &str, start: usize, reason: expression::CalcError) -> Error {
+    let line = source[..start].bytes().filter(|&b| b == b'\n').count() + 1;
+    Error::InvalidCalculation { line, reason }
 }
 
 struct BoundedHtml<'a>(&'a mut String);

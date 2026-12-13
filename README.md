@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T09:39:31+00:00 |
+| Last edited | 2026-12-13T09:44:00+00:00 |
 
 
 **Simple to write. Powerful to render.**
@@ -32,3 +32,6 @@ Render output is deliberately inert; external links/images are labels, and compo
 
 ## Experimental source structure (dev.2)
 Parent-linked event index, complete byte partition, guarded body edits and optional strict metadata are implemented in the library. The CLI structure command reports node types and offsets without metadata values. The new CommonMark comparison harness distinguishes exact, equivalent and policy-sensitive output; no full conformance claim. Full editable CST, general metadata, packages, and host integrations remain open.
+
+## Experimental calculation engine (dev.3)
+Restricted opt-in gmd:calc fences provide immutable scoped variables, checked i64 arithmetic, Boolean logic, comparisons and typed conditional results; output is escaped text. See examples/budget.gmd and docs/SPECIFICATION.md. No arbitrary execution, floating-point/decimal, reactive state or cross-block variables. No release.

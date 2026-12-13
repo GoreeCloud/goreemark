@@ -47,6 +47,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("binary",type=pathlib.Path)
     ap.add_argument("corpus",type=pathlib.Path)
+    ap.add_argument("--baseline",action="store_true",help="require the exact recorded safe-renderer classification counts")
     args=ap.parse_args()
     raw=args.corpus.read_bytes()
     if hashlib.sha256(raw).hexdigest() != "d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20":
@@ -90,6 +91,7 @@ def main():
             else:
                 counts["unexpected"]+=1;unexpected.append(row["example"])
     print(json.dumps({"corpus_sha256":hashlib.sha256(raw).hexdigest(),"cases":len(rows),"counts":counts,"unexpected_examples":unexpected}))
-    return int(bool(unexpected))
+    baseline={"exact":428,"equivalent_html":21,"source_roundtrip":652,"policy_sensitive_difference":203,"unexpected":0,"rejected_control":0}
+    return int(bool(unexpected) or (args.baseline and counts!=baseline))
 if __name__=="__main__":
     raise SystemExit(main())
