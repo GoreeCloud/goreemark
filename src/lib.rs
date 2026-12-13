@@ -2,6 +2,7 @@
 //! Bounded, inert document rendering. No filesystem or network access.
 use pulldown_cmark::{html, CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
 use std::{fmt, ops::Range};
+pub mod authentication;
 pub mod expression;
 pub mod layout;
 pub mod media;
