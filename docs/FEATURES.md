@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-12T17:27:01+00:00 |
+| Last edited | 2026-12-13T09:39:31+00:00 |
 
 
 **Development candidate:** versioned opt-in profile, CommonMark parsing, GFM-style table/strike/task subset, fixed callouts and native details, exact source readback, component byte spans, bounded inert HTML, and validate/inspect/render/source CLI. Not merged or released.
@@ -15,3 +15,6 @@
 Candidate extensions: .gmd and .gmdx. Proposed Rust core with typed AST and lossless concrete syntax tree; all technology choices subject to review. No executable scripts or external network access by default. Collaboration, search and sync belong to applications, not the file format itself.
 
 Local tests cover the limited development profile; full conformance, integration, hosted checks and release are separate gates.
+
+## Experimental source structure (dev.2)
+Parent-linked event index, complete byte partition, guarded body edits and optional strict metadata are implemented in the library. The CLI structure command reports node types and offsets without metadata values. The new CommonMark comparison harness distinguishes exact, equivalent and policy-sensitive output; no full conformance claim. Full editable CST, general metadata, packages, and host integrations remain open.

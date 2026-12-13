@@ -2,6 +2,10 @@
 //! Bounded, inert document rendering. No filesystem or network access.
 use pulldown_cmark::{html, CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
 use std::{fmt, ops::Range};
+pub mod metadata;
+pub mod structure;
+use metadata::Metadata;
+use structure::{Edit, Structure};
 
 pub const MAX_SOURCE: usize = 256 * 1024;
 pub const MAX_EVENTS: usize = 100_000;
@@ -16,6 +20,9 @@ pub enum Error {
     InvalidUtf8,
     UnsupportedVersion,
     InvalidControl,
+    InvalidMetadata,
+    InvalidStructure,
+    InvalidEdit,
     InvalidComponent { line: usize },
 }
 impl fmt::Display for Error {
@@ -26,6 +33,9 @@ impl fmt::Display for Error {
             Self::OutputLimit => write!(f, "rendered output exceeds byte limit"),
             Self::InvalidUtf8 => write!(f, "source is not UTF-8"),
             Self::UnsupportedVersion => write!(f, "unsupported GoreeMark version"),
+            Self::InvalidMetadata => write!(f, "invalid GoreeMark metadata"),
+            Self::InvalidStructure => write!(f, "invalid parser source structure"),
+            Self::InvalidEdit => write!(f, "invalid or stale source edit"),
             Self::InvalidControl => write!(f, "unsupported control character"),
             Self::InvalidComponent { line } => {
                 write!(f, "invalid GoreeMark component at line {line}")
@@ -52,13 +62,16 @@ pub struct Block {
     pub kind: Component,
     pub span: Range<usize>,
 }
-/// Owns exact original bytes and component source spans. Not a full CST yet.
+/// Borrows original bytes, with a lossless partition and parent-linked event index.
 #[derive(Debug)]
 pub struct Document<'a> {
     source: &'a str,
     body: &'a str,
     profile: Profile,
     blocks: Vec<Block>,
+    body_offset: usize,
+    metadata: Metadata<'a>,
+    structure: Structure,
 }
 impl<'a> Document<'a> {
     pub fn source(&self) -> &'a str {
@@ -71,6 +84,25 @@ impl<'a> Document<'a> {
         &self.blocks
     }
 
+    pub fn metadata(&self) -> &Metadata<'a> {
+        &self.metadata
+    }
+    pub fn structure(&self) -> &Structure {
+        &self.structure
+    }
+    /// Produces a validated candidate string without mutating the original.
+    /// Profile and metadata header are protected; reparse before using.
+    pub fn edited(&self, edits: &[Edit<'_>]) -> Result<String, Error> {
+        let result = structure::apply(self.source, self.body_offset, edits)?;
+        let candidate = Document::parse(result.as_bytes())?;
+        if candidate.profile != self.profile
+            || candidate.body_offset != self.body_offset
+            || candidate.source[..candidate.body_offset] != self.source[..self.body_offset]
+        {
+            return Err(Error::InvalidEdit);
+        }
+        Ok(result)
+    }
     pub fn parse(bytes: &'a [u8]) -> Result<Self, Error> {
         if bytes.len() > MAX_SOURCE {
             return Err(Error::SourceLimit);
@@ -98,12 +130,20 @@ impl<'a> Document<'a> {
         } else {
             (Profile::Markdown, 0)
         };
+        let (metadata, body_offset) = if profile == Profile::GoreeMark01 {
+            Metadata::parse(source, body_offset)?
+        } else {
+            (Metadata::default(), body_offset)
+        };
         let body = &source[body_offset..];
         let mut doc = Self {
             source,
             body,
             profile,
             blocks: Vec::new(),
+            body_offset,
+            metadata,
+            structure: Structure::default(),
         };
         // Parse once to validate structure and bounded event count; preserve spans.
         let mut active = None;
@@ -137,6 +177,7 @@ impl<'a> Document<'a> {
                 _ => {}
             }
         }
+        doc.structure = Structure::build(source, body_offset, doc.parser().into_offset_iter())?;
         Ok(doc)
     }
     fn parser(&self) -> Parser<'a> {
