@@ -33,3 +33,5 @@ jobs:
         run: python3 tools/check_package.py target/release/goreemark
       - name: GMDX embedded media compatibility
         run: python3 tools/check_media.py target/release/goreemark
+      - name: Declarative layout CLI and stylesheet CSP
+        run: python3 tools/check_layout.py target/release/goreemark

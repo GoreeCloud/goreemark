@@ -3,6 +3,7 @@
 use pulldown_cmark::{html, CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
 use std::{fmt, ops::Range};
 pub mod expression;
+pub mod layout;
 pub mod media;
 pub mod metadata;
 pub mod package;
@@ -84,12 +85,24 @@ pub enum Component {
     Progress,
     Quiz,
     Image,
+    Columns,
+    Grid,
+    Card,
+    Section,
 }
 impl Component {
     fn is_visual(self) -> bool {
         matches!(
             self,
-            Self::DataTable | Self::BarChart | Self::Progress | Self::Quiz | Self::Image
+            Self::DataTable
+                | Self::BarChart
+                | Self::Progress
+                | Self::Quiz
+                | Self::Image
+                | Self::Columns
+                | Self::Grid
+                | Self::Card
+                | Self::Section
         )
     }
 }
@@ -416,6 +429,21 @@ impl<'a> Document<'a> {
         if embedded_bytes > 0 {
             output = output.replace("default-src 'none';", "default-src 'none'; img-src data:;");
         }
+        if self
+            .visuals
+            .iter()
+            .any(|v| matches!(&v.value, visual::Visual::Layout(_)))
+        {
+            let directive = format!(
+                "default-src 'none'; style-src 'sha256-{}';",
+                layout::style_hash()
+            );
+            output = output.replace("default-src 'none';", &directive);
+            output = output.replace(
+                "</head>",
+                &format!("<style>{}</style></head>", layout::STYLESHEET),
+            );
+        }
         let mut bounded = BoundedHtml(&mut output);
         html::write_html_fmt(&mut bounded, safe.into_iter()).map_err(|_| Error::OutputLimit)?;
         std::fmt::Write::write_str(&mut bounded, "</body></html>\n")
@@ -438,6 +466,10 @@ fn component(info: &str, line: usize) -> Result<Option<Component>, Error> {
         "gmd:progress" => Ok(Some(Component::Progress)),
         "gmd:quiz" => Ok(Some(Component::Quiz)),
         "gmd:image" => Ok(Some(Component::Image)),
+        "gmd:columns" => Ok(Some(Component::Columns)),
+        "gmd:grid" => Ok(Some(Component::Grid)),
+        "gmd:card" => Ok(Some(Component::Card)),
+        "gmd:section" => Ok(Some(Component::Section)),
         _ => Err(Error::InvalidComponent { line }),
     }
 }

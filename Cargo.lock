@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "goreemark"
-version = "0.1.0-dev.6"
+version = "0.1.0-dev.7"
 dependencies = [
  "base64",
  "png",

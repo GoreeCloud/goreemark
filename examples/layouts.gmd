@@ -1,0 +1,36 @@
+<!-- goreemark:0.1 -->
+# Family study guide
+
+```gmd:section
+title: Today's plan
+text: Read, practice and reflect.
+```
+
+```gmd:columns
+title: Learning plan
+columns: 2
+panel: Reading
+text: Read one chapter.
+text: Write down the main idea.
+panel: Practice
+text: Complete five exercises.
+```
+
+```gmd:grid
+title: Subjects
+columns: 3
+panel: Science
+text: Observe and describe.
+panel: History
+text: Build a timeline.
+panel: Mathematics
+text: Practice mental arithmetic.
+panel: Language
+text: Read aloud.
+```
+
+```gmd:card
+title: Reflection
+text: What did you learn today?
+text: What would you like to explore next?
+```

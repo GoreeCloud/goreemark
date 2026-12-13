@@ -38,6 +38,7 @@ pub struct Bar {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Visual {
+    Layout(crate::layout::Layout),
     Table {
         title: String,
         headers: Vec<String>,
@@ -125,6 +126,9 @@ pub(crate) fn parse(kind: Component, input: &str) -> Result<Visual, VisualError>
     }
     let mut lines = input.lines();
     match kind {
+        Component::Columns | Component::Grid | Component::Card | Component::Section => {
+            crate::layout::parse(kind, input).map(Visual::Layout)
+        }
         Component::DataTable => {
             let title = prefixed(lines.next(), "title: ")?;
             let headers = cells(lines.next().ok_or(VisualError::Syntax)?)?;
@@ -254,6 +258,7 @@ fn text(out: &mut Vec<Event<'_>>, s: impl Into<String>) {
 /// Every author-supplied string goes through the Markdown renderer's text escaping.
 pub(crate) fn render(value: &Visual, out: &mut Vec<Event<'_>>) {
     match value {
+        Visual::Layout(value) => crate::layout::render(value, out),
         Visual::Table {
             title,
             headers,
