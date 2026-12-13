@@ -3,6 +3,7 @@
 use pulldown_cmark::{html, CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
 use std::{fmt, ops::Range};
 pub mod authentication;
+pub mod confidential;
 pub mod expression;
 pub mod layout;
 pub mod media;

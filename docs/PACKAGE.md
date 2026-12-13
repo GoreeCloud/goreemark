@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Experimental development candidate; no stable format guarantee |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:18:01+00:00 |
+| Last edited | 2026-12-13T10:25:23+00:00 |
 
 ## Container
 A GMDX package is a restricted, canonical ZIP32 single-disk archive using Stored (method 0) entries only. Required files: manifest.txt first, document.gmd second, then zero to sixteen resources/NAME entries in ascending bytewise name order. No explicit directory entries. Fixed ZIP writer metadata from pinned zip 9.9.0: default DOS timestamp, Unix regular file permissions 0600, no archive comments. The exact canonical byte representation is defined by this version of the producer; the reader re-encodes verified content and rejects any differing byte. It is not a generic ZIP importer. A different ZIP producer may generate a perfectly readable ZIP that is not canonical GMDX v1. Standard ZIP readers can read the produced archive. A future interoperable profile must formalize independent canonical header bytes before stabilization.
@@ -40,3 +40,6 @@ Pinned zip 9.9.0 (MIT, all default features disabled), sha2 0.10.9 (MIT OR Apach
 
 ## Detached GMDX authentication (dev.9)
 Explicit OpenSSH SSHSIG v1 / Ed25519 / SHA-512 verification with caller-trusted public key and fixed namespace. Authenticated verify, render and retrieval use the same validated archive snapshot. Signing via independently authorized external OpenSSH signer; no private-key custody, default trust or encryption. See docs/AUTHENTICATION.md in the repository. Existing unsigned commands remain integrity-only.
+
+## Confidential packages (dev.10)
+Standard binary age v1 encryption over exact canonical GMDX bytes; classic X25519 recipient compatibility, bounded complete decryption before output, recovery recipient and explicit detached-signature-authenticated rendering. See docs/CONFIDENTIALITY.md. No new production keys, password/plugin/SSH recipient support, post-quantum qualification or integrated vault lifecycle.

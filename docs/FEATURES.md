@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.10 |
+| Internal document revision | rev.11 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:18:01+00:00 |
+| Last edited | 2026-12-13T10:25:23+00:00 |
 
 
 **Development candidate:** versioned opt-in profile, CommonMark parsing, GFM-style table/strike/task subset, fixed callouts and native details, exact source readback, component byte spans, bounded inert HTML, and validate/inspect/render/source CLI. Not merged or released.
@@ -40,3 +40,6 @@ Typed integer, slider, checkbox, text and choice declarations; local library ses
 
 ## Detached GMDX authentication (dev.9)
 Explicit OpenSSH SSHSIG v1 / Ed25519 / SHA-512 verification with caller-trusted public key and fixed namespace. Authenticated verify, render and retrieval use the same validated archive snapshot. Signing via independently authorized external OpenSSH signer; no private-key custody, default trust or encryption. See docs/AUTHENTICATION.md in the repository. Existing unsigned commands remain integrity-only.
+
+## Confidential packages (dev.10)
+Standard binary age v1 encryption over exact canonical GMDX bytes; classic X25519 recipient compatibility, bounded complete decryption before output, recovery recipient and explicit detached-signature-authenticated rendering. See docs/CONFIDENTIALITY.md. No new production keys, password/plugin/SSH recipient support, post-quantum qualification or integrated vault lifecycle.
