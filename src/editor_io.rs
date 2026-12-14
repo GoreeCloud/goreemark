@@ -349,3 +349,77 @@ pub fn restore_revision(path: &Path, expected: &str, dest: &Path) -> Result<Valu
     publish(dest, source.as_bytes(), MAX_SOURCE, || Ok(()))?;
     Ok(json!({"version":1,"restored":true,"revision":expected}))
 }
+
+/// Explicit source-bearing comparison; no writes. Bound the quadratic work and
+/// the number of native rows; large changes retain the exact summary only.
+pub fn visual_diff(left: &Path, right: &Path) -> Result<Value, String> {
+    let a = read_revision(left)?;
+    let b = read_revision(right)?;
+    let x = a["source"].as_str().ok_or("missing source")?;
+    let y = b["source"].as_str().ok_or("missing source")?;
+    let xs: Vec<_> = x.split_inclusive('\n').collect();
+    let ys: Vec<_> = y.split_inclusive('\n').collect();
+    let prefix = xs.iter().zip(&ys).take_while(|(l, r)| l == r).count();
+    let suffix = xs[prefix..]
+        .iter()
+        .rev()
+        .zip(ys[prefix..].iter().rev())
+        .take_while(|(l, r)| l == r)
+        .count();
+    let l = &xs[prefix..xs.len() - suffix];
+    let r = &ys[prefix..ys.len() - suffix];
+    let mut result = json!({"version":1,"identical":x==y,"left_revision":a["revision"],
+      "right_revision":b["revision"],"same_recorded_parent":a["parent"]==b["parent"],
+      "common_prefix_lines":prefix,"common_suffix_lines":suffix,
+      "left_changed_lines":l.len(),"right_changed_lines":r.len(),"rows":[],"detail":"complete"});
+    if l.len() + r.len() > 512
+        || l.iter().chain(r.iter()).map(|s| s.len()).sum::<usize>() > 128 * 1024
+    {
+        result["detail"] = json!("summary-only");
+        return Ok(result);
+    }
+    // LCS over exact line slices (including terminators).
+    let n = r.len() + 1;
+    let mut dp = vec![0u16; (l.len() + 1) * n];
+    for i in (0..l.len()).rev() {
+        for j in (0..r.len()).rev() {
+            dp[i * n + j] = if l[i] == r[j] {
+                1 + dp[(i + 1) * n + j + 1]
+            } else {
+                dp[(i + 1) * n + j].max(dp[i * n + j + 1])
+            };
+        }
+    }
+    fn row(kind: &str, left: Option<usize>, right: Option<usize>, s: &str) -> Value {
+        let (text, ending) = if let Some(t) = s.strip_suffix("\r\n") {
+            (t, "CRLF")
+        } else if let Some(t) = s.strip_suffix('\n') {
+            (t, "LF")
+        } else {
+            (s, "none")
+        };
+        json!({"kind":kind,"left":left,"right":right,"text":text,"ending":ending})
+    }
+    let mut rows = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < l.len() || j < r.len() {
+        if i < l.len() && j < r.len() && l[i] == r[j] {
+            rows.push(row(
+                "equal",
+                Some(prefix + i + 1),
+                Some(prefix + j + 1),
+                l[i],
+            ));
+            i += 1;
+            j += 1;
+        } else if i < l.len() && (j == r.len() || dp[(i + 1) * n + j] >= dp[i * n + j + 1]) {
+            rows.push(row("removed", Some(prefix + i + 1), None, l[i]));
+            i += 1;
+        } else {
+            rows.push(row("added", None, Some(prefix + j + 1), r[j]));
+            j += 1;
+        }
+    }
+    result["rows"] = json!(rows);
+    Ok(result)
+}
