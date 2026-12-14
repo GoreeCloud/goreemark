@@ -15,17 +15,20 @@ use std::{
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 pub fn read(path: &Path) -> Result<Vec<u8>, String> {
+    read_limit(path, MAX_SOURCE)
+}
+fn read_limit(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
     let m = fs::symlink_metadata(path).map_err(|_| "cannot inspect source")?;
-    if !path.is_absolute() || !m.is_file() || m.len() > MAX_SOURCE as u64 {
+    if !path.is_absolute() || !m.is_file() || m.len() > limit as u64 {
         return Err("expected bounded absolute regular source path".into());
     }
     let mut bytes = Vec::new();
     File::open(path)
         .map_err(|_| "cannot open source")?
-        .take((MAX_SOURCE + 1) as u64)
+        .take((limit + 1) as u64)
         .read_to_end(&mut bytes)
         .map_err(|_| "cannot read source")?;
-    if bytes.len() > MAX_SOURCE {
+    if bytes.len() > limit {
         return Err("source too large".into());
     }
     Ok(bytes)
@@ -75,6 +78,20 @@ pub fn save_as(
     if !dest.is_absolute() || dest.extension().and_then(|x| x.to_str()) != Some("gmd") {
         return Err("choose an absolute new .gmd destination".into());
     }
+    validate(&read(original)?, expected, candidate)?;
+    publish(dest, candidate, MAX_SOURCE, || {
+        if editor::revision(&read(original)?) != expected {
+            return Err("source revision conflict".into());
+        }
+        Ok(())
+    })
+}
+fn publish(
+    dest: &Path,
+    candidate: &[u8],
+    limit: usize,
+    before_publish: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
     let parent = dest.parent().ok_or("missing destination directory")?;
     if !fs::symlink_metadata(parent)
         .map_err(|_| "invalid destination directory")?
@@ -85,7 +102,6 @@ pub fn save_as(
     if fs::symlink_metadata(dest).is_ok() {
         return Err("destination already exists".into());
     }
-    validate(&read(original)?, expected, candidate)?;
     let mut file = None;
     for _ in 0..16 {
         let p = parent.join(format!(
@@ -113,16 +129,14 @@ pub fn save_as(
         .and_then(|_| handle.sync_all())
         .map_err(|_| "cannot persist staging bytes")?;
     drop(handle);
-    if read(stage.0.as_ref().ok_or("missing staging path")?)? != candidate {
+    if read_limit(stage.0.as_ref().ok_or("missing staging path")?, limit)? != candidate {
         return Err("staging readback mismatch".into());
     }
-    if editor::revision(&read(original)?) != expected {
-        return Err("source revision conflict".into());
-    }
+    before_publish()?;
     fs::hard_link(stage.0.as_ref().ok_or("missing staging path")?, dest).map_err(|_| {
         "publication denied; destination may already exist or filesystem lacks hard links"
     })?;
-    if read(dest).ok().as_deref() != Some(candidate) {
+    if read_limit(dest, limit).ok().as_deref() != Some(candidate) {
         return Err("copy published; readback uncertain; inspect destination before retry".into());
     }
     fs::remove_file(stage.0.take().ok_or("missing staging path")?).map_err(|_| {
@@ -132,4 +146,47 @@ pub fn save_as(
         .and_then(|f| f.sync_all())
         .map_err(|_| "copy published; directory durability uncertain; inspect before retry")?;
     Ok(())
+}
+
+// Recovery contains untrusted draft text, not an admitted document. No paths or keys.
+pub const MAX_RECOVERY: usize = 2 * 1024 * 1024;
+fn revision_valid(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+fn recovery_bytes(revision: &str, draft: &[u8]) -> Result<Vec<u8>, String> {
+    if !revision_valid(revision) || draft.len() > MAX_SOURCE {
+        return Err("invalid recovery revision or draft length".into());
+    }
+    gui_text(draft)?;
+    let text = std::str::from_utf8(draft).map_err(|_| "invalid UTF-8")?;
+    if text
+        .chars()
+        .any(|c| c.is_control() && c != '\t' && c != '\n')
+    {
+        return Err("unsupported control in recovery draft".into());
+    }
+    let bytes=serde_json::to_vec(&json!({"version":1,"kind":"goreemark-recovery","revision":revision,"draft_sha256":editor::revision(draft),"draft":text})).map_err(|_|"recovery encoding failed")?;
+    if bytes.len() > MAX_RECOVERY {
+        return Err("recovery exceeds limit".into());
+    }
+    Ok(bytes)
+}
+pub fn checkpoint(revision: &str, draft: &[u8], dest: &Path) -> Result<(), String> {
+    if !dest.is_absolute() || dest.extension().and_then(|x| x.to_str()) != Some("gmdrecover") {
+        return Err("choose a new absolute .gmdrecover path".into());
+    }
+    let bytes = recovery_bytes(revision, draft)?;
+    publish(dest, &bytes, MAX_RECOVERY, || Ok(()))
+}
+pub fn recover(path: &Path) -> Result<Value, String> {
+    let bytes = read_limit(path, MAX_RECOVERY)?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid recovery record")?;
+    let revision = value["revision"].as_str().ok_or("missing revision")?;
+    let draft = value["draft"].as_str().ok_or("missing draft")?;
+    if recovery_bytes(revision, draft.as_bytes())? != bytes {
+        return Err("recovery integrity or canonical framing mismatch".into());
+    }
+    Ok(json!({"version":1,"revision":revision,"source":draft}))
 }
