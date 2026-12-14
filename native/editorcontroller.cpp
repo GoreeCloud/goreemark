@@ -22,14 +22,14 @@ EditorController::EditorController(QObject *parent):QObject(parent){
  });
  connect(&process,&QProcess::readyReadStandardError,this,[this]{process.readAllStandardError();});
  connect(&process,&QProcess::started,this,[this]{
-  if(operation!="editor-open"&&!operation.startsWith("editor-recover")&&operation!="editor-revision-inspect"&&operation!="editor-revision-compare"&&operation!="editor-revision-restore"){
+  if(operation!="editor-open"&&!operation.startsWith("editor-recover")&&operation!="editor-revision-inspect"&&operation!="editor-revision-diff"&&operation!="editor-revision-restore"){
    auto bytes=pending.toUtf8();
    if(process.write(bytes)!=bytes.size()){stop("Could not send draft.");return;}
   }
   process.closeWriteChannel();
  });
  connect(&process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){
-  if(e==QProcess::FailedToStart){deadline.stop();running=false;if(operation=="editor-revision-inspect"||operation=="editor-revision-compare"||operation=="editor-revision-restore"){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
+  if(e==QProcess::FailedToStart){deadline.stop();running=false;if(operation=="editor-revision-inspect"||operation=="editor-revision-diff"||operation=="editor-revision-restore"){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
  });
  connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&EditorController::finish);
 }
@@ -52,7 +52,7 @@ void EditorController::restoreUrl(const QUrl &url){if(url.isLocalFile()&&url.hos
 void EditorController::checkpoint(const QString &destination){if(loaded&&!running){debounce.stop();launch("editor-checkpoint",destination);}}
 void EditorController::restore(const QString &recovery){if(loaded&&!running){debounce.stop();launch("editor-recover",recovery);}}
 namespace {
-bool historyRead(const QString &op){return op=="editor-revision-inspect"||op=="editor-revision-compare"||op=="editor-revision-restore";}
+bool historyRead(const QString &op){return op=="editor-revision-inspect"||op=="editor-revision-diff"||op=="editor-revision-restore";}
 bool digestValid(const QString &s){return QRegularExpression("^[0-9a-f]{64}$").match(s).hasMatch();}
 bool localUrl(const QUrl &u){return u.isLocalFile()&&u.host().isEmpty()&&!u.hasQuery()&&!u.hasFragment();}
 QStringList validRecipients(const QString &input){
@@ -82,7 +82,7 @@ void EditorController::compareRevision(const QUrl &record){
   historyMessage="Choose another trusted local .gmdrev record.";emit changed();return;
  }
  historyMessage="Comparing selected revisions…";debounce.stop();
- launch("editor-revision-compare",historyPath,{record.toLocalFile()});
+ launch("editor-revision-diff",historyPath,{record.toLocalFile()});
 }
 void EditorController::restoreRevision(const QUrl &destination){
  if(!loaded||running||historyInfo.isEmpty())return;
@@ -182,8 +182,8 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   const auto expected=historyInfo.value("revision").toString();
   if(good&&operation=="editor-revision-inspect"&&digestValid(obj.value("revision").toString())&&digestValid(obj.value("parent").toString())&&obj.value("bytes").isDouble()&&obj.value("lines").isDouble()&&(obj.value("newline").toString()=="LF"||obj.value("newline").toString()=="CRLF")){
    historyInfo=obj.toVariantMap();historyMessage="Selected revision validated. Plaintext record; not authenticated.";
-  }else if(good&&operation=="editor-revision-compare"&&obj.value("left_revision").toString()==expected&&digestValid(obj.value("right_revision").toString())&&obj.value("identical").isBool()&&obj.value("left_changed_lines").isDouble()&&obj.value("right_changed_lines").isDouble()){
-   historyComparison=obj.toVariantMap();historyMessage="Comparison verified. Counts describe one changed span, not a minimal diff.";
+  }else if(good&&operation=="editor-revision-diff"&&obj.value("left_revision").toString()==expected&&digestValid(obj.value("right_revision").toString())&&obj.value("identical").isBool()&&obj.value("left_changed_lines").isDouble()&&obj.value("right_changed_lines").isDouble()&&obj.value("rows").isArray()&&(obj.value("detail").toString()=="complete"||obj.value("detail").toString()=="summary-only")){
+   historyComparison=obj.toVariantMap();historyMessage="Comparison verified. Unchanged outer lines omitted; large changes show summary only.";
   }else if(good&&operation=="editor-revision-restore"&&obj.value("restored").toBool()&&obj.value("revision").toString()==expected){
    historyMessage="Historical revision restored to new copy. Current draft and original preserved.";
   }else{

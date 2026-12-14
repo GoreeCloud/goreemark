@@ -76,3 +76,6 @@ Validated plaintext revision snapshots, canonical record and source digests, nat
 
 ## dev.21 native selected-record history
 Native revision inspection, changed-span comparison summary and exact new-copy restoration. See EDITOR.md. No history catalog, full text diff, encrypted revisions or in-place replacement.
+
+## dev.22 bounded visual revision comparison
+Native literal source comparison with exact line alignment, added/removed markers, line numbers and explicit terminators; bounded summary-only fallback. See EDITOR.md. No encrypted revisions or in-place replacement.

@@ -65,3 +65,5 @@ jobs:
         run: python3 tools/check_private_recovery.py target/release/goreemark "$RUNNER_TEMP/age-interop/usr/bin/age" "$RUNNER_TEMP/age-interop/usr/bin/age-keygen"
       - name: Explicit Linux revision history
         run: python3 tools/check_revisions.py target/release/goreemark
+      - name: Bounded revision visual diff
+        run: python3 tools/check_diff.py target/release/goreemark

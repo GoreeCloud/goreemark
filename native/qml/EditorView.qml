@@ -36,7 +36,7 @@ Pane{
  }
  Dialog{
   id:historyDialog;objectName:"historyDialog";title:"Revision history · selected records"
-  modal:true;anchors.centerIn:parent;width:Math.min(560,root.width-24);height:Math.min(570,root.height-24)
+  modal:true;anchors.centerIn:parent;width:Math.min(850,root.width-24);height:Math.min(570,root.height-24)
   standardButtons:Dialog.Close
   contentItem:ScrollView{
    clip:true;contentWidth:availableWidth
@@ -50,6 +50,23 @@ Pane{
     Button{text:"Compare another revision…";enabled:!!controller.history.revision&&!controller.busy;onClicked:comparePicker.open()}
     Label{objectName:"historyComparison";visible:!!controller.comparison.right_revision;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText
      text:controller.comparison.right_revision?(controller.comparison.identical?"Identical source bytes":"Changed line span: "+controller.comparison.left_changed_lines+" → "+controller.comparison.right_changed_lines)+"\nCommon prefix: "+controller.comparison.common_prefix_lines+" · suffix: "+controller.comparison.common_suffix_lines+"\nOther revision: "+controller.comparison.right_revision+"\n"+(controller.comparison.same_recorded_parent?"Same recorded parent":"Different recorded parents"):""}
+    Label{visible:controller.comparison.detail==="summary-only";text:"Change exceeds the visual detail limit; summary only.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Repeater{
+     objectName:"diffRows"
+     model:controller.comparison.rows||[]
+     delegate:Rectangle{
+      required property var modelData
+      objectName:"diffRow"
+      Layout.fillWidth:true;implicitHeight:diffText.implicitHeight+12
+      color:modelData.kind==="added"?"#E2F3E7":modelData.kind==="removed"?"#FCE6E6":"#F1F1F1"
+      Label{
+       id:diffText;anchors.fill:parent;anchors.margins:6
+       objectName:"diffText";textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;color:"#202020"
+       font.family:"monospace"
+       text:(modelData.kind==="added"?"+ ":modelData.kind==="removed"?"− ":"  ")+(modelData.left===null?"—":modelData.left)+" | "+(modelData.right===null?"—":modelData.right)+"  "+modelData.text+"  ["+modelData.ending+"]"
+      }
+     }
+    }
     Button{objectName:"restoreHistory";text:"Restore inspected revision as new copy…";enabled:!!controller.history.revision&&!controller.busy;Layout.fillWidth:true;onClicked:historyDestination.open()}
    }
   }
