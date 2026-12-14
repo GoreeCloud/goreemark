@@ -7,6 +7,7 @@
 class EditorController final:public QObject{
  Q_OBJECT
  Q_PROPERTY(QString source READ source NOTIFY opened)
+ Q_PROPERTY(QString newline READ newline NOTIFY opened)
  Q_PROPERTY(QVariantMap documentModel READ documentModel NOTIFY changed)
  Q_PROPERTY(QString error READ error NOTIFY changed)
  Q_PROPERTY(QString trust READ trust CONSTANT)
@@ -23,6 +24,7 @@ public:
  ~EditorController() override;
  void start(const QString &engine,const QString &path);
  QString source()const{return initial;}
+ QString newline()const{return lineEnding;}
  QVariantMap documentModel()const{return model;}
  QString error()const{return failure;}
  QString trust()const{return QStringLiteral("Validated local draft · static preview");}
@@ -52,7 +54,7 @@ private:
  void stop(const QString &why);
  QProcess process;
  QTimer deadline,debounce;
- QString engine,path,initial,draft,saved,verified,pending,revision,operation,failure,message,recoveryMessage;
+ QString engine,path,initial,draft,saved,verified,pending,revision,operation,failure,message,recoveryMessage,lineEnding;
  QByteArray response;
  QVariantMap model;
  bool loaded=false,running=false,validated=false,timedOut=false;

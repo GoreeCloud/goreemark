@@ -41,4 +41,18 @@ with tempfile.TemporaryDirectory(prefix="gmd-editor-") as t:
     assert target.read_bytes()==variants[winner]
     assert not list(root.glob(".goreemark-stage-*"))
     assert src.read_bytes()==original and out.read_bytes()==candidate
+    crlf=original.replace(b"\n",b"\r\n")
+    src.write_bytes(crlf)
+    opened=json.loads(run("editor-open",src))
+    rev=opened["revision"]
+    assert opened["newline"]=="CRLF" and opened["source"].encode()==original
+    assert rev==hashlib.sha256(crlf).hexdigest()
+    exact=root/"exact-crlf.gmd"
+    run("editor-save-as",src,rev,exact,data=original)
+    assert exact.read_bytes()==crlf
+    edited=root/"edited-crlf.gmd"
+    run("editor-save-as",src,rev,edited,data=candidate)
+    assert edited.read_bytes()==candidate.replace(b"\n",b"\r\n") and src.read_bytes()==crlf
+    for mixed in [crlf+b"LF\n",crlf+b"bare\r"]:
+        src.write_bytes(mixed);run("editor-open",src,ok=False)
 print("Editor: exact source, validation, private copy, stale revision, no-overwrite, concurrent exclusive creation and cleanup passed")
