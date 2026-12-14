@@ -123,3 +123,6 @@ Explicit receipt inspection, observed byte states, selected original/backup basi
 
 ## dev.31 experimental native guarded replacement
 Explicit private local replacement, verified backup and intent receipt, exact revision rebinding and persistent uncertain-outcome fence. Save copy remains default. See EDITOR.md. No production storage or power-loss qualification.
+
+## dev.32 verified save-copy binding
+Save copy explicitly switches the editor to the verified new path and exact revision; original preserved, failure retains original binding. Subsequent guarded replacement targets only the copy. See EDITOR.md.
