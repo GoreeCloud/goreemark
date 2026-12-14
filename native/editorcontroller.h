@@ -25,6 +25,9 @@ class EditorController final:public QObject{
  Q_PROPERTY(QVariantMap history READ history NOTIFY changed)
  Q_PROPERTY(QVariantMap comparison READ comparison NOTIFY changed)
  Q_PROPERTY(QString historyNotice READ historyNotice NOTIFY changed)
+ Q_PROPERTY(QVariantMap transactionIntent READ transactionIntent NOTIFY changed)
+ Q_PROPERTY(QVariantMap transactionInspection READ transactionInspection NOTIFY changed)
+ Q_PROPERTY(QString transactionNotice READ transactionNotice NOTIFY changed)
  Q_PROPERTY(QString recoveryNotice READ recoveryNotice NOTIFY changed)
 public:
  explicit EditorController(QObject *parent=nullptr);
@@ -48,6 +51,9 @@ public:
  QVariantMap history()const{return historyInfo;}
  QVariantMap comparison()const{return historyComparison;}
  QString historyNotice()const{return historyMessage;}
+ QVariantMap transactionIntent()const{return txnIntent;}
+ QVariantMap transactionInspection()const{return txnInspection;}
+ QString transactionNotice()const{return txnMessage;}
  QString recoveryNotice()const{return recoveryMessage;}
  Q_INVOKABLE void update(const QString &text);
  Q_INVOKABLE void saveAs(const QString &path);
@@ -70,6 +76,10 @@ public:
  Q_INVOKABLE void compareEncryptedRevision(const QUrl &record,const QUrl &leftIdentity,const QUrl &rightIdentity);
  Q_INVOKABLE void exportEncryptedRevisionPlaintext(const QUrl &destination,const QUrl &identity);
  Q_INVOKABLE void clearHistory();
+ Q_INVOKABLE void readReceipt(const QUrl &receipt);
+ Q_INVOKABLE void inspectReceiptFiles();
+ Q_INVOKABLE void recoverReceiptCopy(const QUrl &destination,bool useBackup);
+ Q_INVOKABLE void clearTransaction();
  Q_INVOKABLE void snapshotUrl(const QUrl &destination);
  Q_INVOKABLE void selectForm(int){}
 signals:
@@ -94,5 +104,8 @@ private:
  QVariantMap model,historyInfo,historyComparison;
  QString historyPath,historyMessage;
  bool discardHistoryResult=false;
+ QVariantMap txnIntent,txnInspection;
+ QString txnPath,txnMessage;
+ bool discardTxnResult=false;
  bool loaded=false,running=false,validated=false,timedOut=false;
 };

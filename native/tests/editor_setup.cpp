@@ -24,6 +24,7 @@ public slots:
   engine->rootContext()->setContextProperty("snapshotPath",qEnvironmentVariable("GMD_SNAPSHOT"));
   for(const auto &name:{"GMD_HISTORY_LEFT","GMD_HISTORY_RIGHT","GMD_HISTORY_RESTORE","GMD_HISTORY_BAD","GMD_HISTORY_BIG"})engine->rootContext()->setContextProperty(QString::fromLatin1(name),qEnvironmentVariable(name));
   for(const auto &name:{"GMD_PRIVATE_LEFT","GMD_PRIVATE_RIGHT","GMD_PRIVATE_SNAPSHOT","GMD_PRIVATE_EXPORT","GMD_OTHER_IDENTITY"})engine->rootContext()->setContextProperty(QString::fromLatin1(name),qEnvironmentVariable(name));
+  for(const auto &name:{"GMD_TXN_RECEIPT","GMD_TXN_BAD","GMD_TXN_COPY","GMD_TXN_STAGE","GMD_TXN_POST"})engine->rootContext()->setContextProperty(QString::fromLatin1(name),qEnvironmentVariable(name));
   c->start(qEnvironmentVariable("GMD_ENGINE"),qEnvironmentVariable("GMD_DOCUMENT"));
  }
 };

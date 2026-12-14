@@ -8,7 +8,9 @@
 #include <QUuid>
 #include <QCryptographicHash>
 namespace {
+bool transactionRead(const QString &op){return op=="editor-read-save-receipt"||op=="editor-inspect-interrupted-save"||op=="editor-recover-stage-copy";}
 bool historyRead(const QString &op){return op.startsWith("editor-revision-inspect")||op.startsWith("editor-revision-diff")||op.startsWith("editor-revision-restore");}
+bool auxiliaryRead(const QString &op){return historyRead(op)||transactionRead(op);}
 }
 EditorController::EditorController(QObject *parent):QObject(parent){
  autoTimer.setParent(this);
@@ -25,14 +27,14 @@ EditorController::EditorController(QObject *parent):QObject(parent){
  });
  connect(&process,&QProcess::readyReadStandardError,this,[this]{process.readAllStandardError();});
  connect(&process,&QProcess::started,this,[this]{
-  if(operation!="editor-open"&&!operation.startsWith("editor-recover")&&!historyRead(operation)){
+  if(operation!="editor-open"&&!operation.startsWith("editor-recover")&&!auxiliaryRead(operation)){
    auto bytes=pending.toUtf8();
    if(process.write(bytes)!=bytes.size()){stop("Could not send draft.");return;}
   }
   process.closeWriteChannel();
  });
  connect(&process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){
-  if(e==QProcess::FailedToStart){deadline.stop();running=false;if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
+  if(e==QProcess::FailedToStart){deadline.stop();running=false;if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
  });
  connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&EditorController::finish);
 }
@@ -132,6 +134,39 @@ void EditorController::exportEncryptedRevisionPlaintext(const QUrl &destination,
  historyMessage="Exporting explicit plaintext copy…";debounce.stop();
  launch("editor-revision-restore-plaintext",historyPath,{identity.toLocalFile(),historyInfo.value("revision").toString(),destination.toLocalFile()});
 }
+void EditorController::clearTransaction(){
+ if(running&&transactionRead(operation))discardTxnResult=true;
+ txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage.clear();emit changed();
+}
+void EditorController::readReceipt(const QUrl &receipt){
+ if(!loaded||running)return;
+ clearTransaction();
+ if(!localUrl(receipt)||!trustedFile(receipt.toLocalFile())||!receipt.toLocalFile().endsWith(".gmdtxn")){
+  txnMessage="Choose a trusted local .gmdtxn receipt.";emit changed();return;
+ }
+ txnPath=receipt.toLocalFile();txnMessage="Reading intent receipt…";debounce.stop();
+ launch("editor-read-save-receipt",txnPath);
+}
+void EditorController::inspectReceiptFiles(){
+ if(!loaded||running||txnIntent.isEmpty())return;
+ txnInspection.clear();txnMessage="Inspecting explicitly confirmed receipt filenames…";debounce.stop();
+ const QDir parent=QFileInfo(txnPath).absoluteDir();
+ launch("editor-inspect-interrupted-save",parent.filePath(txnIntent.value("source").toString()),
+  {txnIntent.value("before").toString(),txnIntent.value("after").toString(),parent.filePath(txnIntent.value("backup").toString()),parent.filePath(txnIntent.value("stage").toString())});
+}
+void EditorController::recoverReceiptCopy(const QUrl &destination,bool useBackup){
+ if(!loaded||running||txnIntent.isEmpty()||txnInspection.isEmpty())return;
+ const auto state=[this](const QString &key){return txnInspection.value(key).toMap().value("state").toString();};
+ if(state("stage")!="candidate"||state(useBackup?"backup":"source")!="original")return;
+ if(!localUrl(destination)||!QFileInfo(destination.toLocalFile()).isAbsolute()||!destination.toLocalFile().endsWith(".gmd")){
+  txnMessage="Choose a new private plaintext .gmd copy.";emit changed();return;
+ }
+ txnMessage="Recovering selected candidate into a new copy…";debounce.stop();
+ const QDir parent=QFileInfo(txnPath).absoluteDir();
+ launch("editor-recover-stage-copy",txnPath,{txnIntent.value("record_sha256").toString(),
+  parent.filePath(txnIntent.value(useBackup?"backup":"source").toString()),
+  parent.filePath(txnIntent.value("stage").toString()),destination.toLocalFile()});
+}
 void EditorController::snapshotUrl(const QUrl &destination){
  if(!valid())return;
  if(!localUrl(destination)||!QFileInfo(destination.toLocalFile()).isAbsolute()||!destination.toLocalFile().endsWith(".gmdrev")){
@@ -195,27 +230,52 @@ void EditorController::automaticTick(){
 }
 void EditorController::launch(const QString &op,const QString &destination,const QStringList &extra){
  if(running)return;
- if(op!="editor-open"&&!op.startsWith("editor-recover")&&!historyRead(op)&&(draft.toUtf8().size()>256*1024||QString::fromUtf8(draft.toUtf8())!=draft)){
+ if(op!="editor-open"&&!op.startsWith("editor-recover")&&!auxiliaryRead(op)&&(draft.toUtf8().size()>256*1024||QString::fromUtf8(draft.toUtf8())!=draft)){
   validated=false;failure="Draft exceeds byte limit or is not valid Unicode.";emit changed();return;
  }
- discardHistoryResult=false;operation=op;pending=draft;response.clear();timedOut=false;running=true;failure.clear();message="Working…";emit changed();
+ discardHistoryResult=false;discardTxnResult=false;operation=op;pending=draft;response.clear();timedOut=false;running=true;failure.clear();message="Working…";emit changed();
  QStringList args;
  if(op.startsWith("editor-checkpoint"))args={op,revision,destination};
- else if(op.startsWith("editor-recover")||historyRead(op))args={op,destination};
+ else if(op.startsWith("editor-recover")||auxiliaryRead(op))args={op,destination};
  else {args={op,path};if(op!="editor-open")args<<revision;if(op=="editor-save-as"||op.startsWith("editor-revision-snapshot"))args<<destination;}
  args.append(extra);
  QProcessEnvironment env;env.insert("LANG","C.UTF-8");process.setProcessEnvironment(env);
  process.setProgram(engine);process.setArguments(args);process.start();deadline.start();
 }
 void EditorController::stop(const QString &why){
- timedOut=true;if(!historyRead(operation)){validated=false;model.clear();}failure=why;process.kill();emit changed();
+ timedOut=true;if(!auxiliaryRead(operation)){validated=false;model.clear();}failure=why;process.kill();emit changed();
 }
 void EditorController::finish(int code,QProcess::ExitStatus exit){
  deadline.stop();running=false;response+=process.readAllStandardOutput();
  const bool automatic=autoOperation;autoOperation=false;
+ if(transactionRead(operation)){
+  process.setArguments({});
+  QJsonParseError err;const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();
+  const bool good=!timedOut&&code==0&&exit==QProcess::NormalExit&&response.size()<=65536&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1;
+  const auto noProof=[&obj](const QString &key){return obj.value(key).isBool()&&!obj.value(key).toBool();};
+  const auto intent=obj.value("intent").toObject();
+  const auto name=[&intent](const QString &key){const auto s=intent.value(key).toString();return !s.isEmpty()&&s.size()<=255&&!s.contains('/')&&!s.contains('\\')&&!s.contains(QChar::Null)&&s!="."&&s!="..";};
+  const auto stateValid=[](const QJsonValue &v){const auto o=v.toObject();const auto state=o.value("state").toString();return state=="missing"||((state=="original"||state=="candidate"||state=="other")&&digestValid(o.value("revision").toString())&&o.value("bytes").isDouble());};
+  if(discardTxnResult){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage.clear();}
+  else if(good&&operation=="editor-read-save-receipt"&&noProof("completion_verified")&&noProof("provenance_verified")&&noProof("durability_verified")
+   &&intent.value("kind").toString()=="goreemark-save-intent"&&intent.value("version").toInt()==1&&name("source")&&name("backup")&&name("stage")
+   &&intent.value("source").toString().endsWith(".gmd")&&intent.value("backup").toString().endsWith(".gmd")
+   &&QRegularExpression("^\\.goreemark-stage-[0-9]+-[0-9]+$").match(intent.value("stage").toString()).hasMatch()
+   &&digestValid(intent.value("before").toString())&&digestValid(intent.value("after").toString())&&digestValid(intent.value("record_sha256").toString())){
+    txnIntent=intent.toVariantMap();txnMessage="Intent validated. Verify its origin and filenames before inspection; completion is not established.";
+  }else if(good&&operation=="editor-inspect-interrupted-save"&&noProof("provenance_verified")&&noProof("durability_verified")&&stateValid(obj.value("source"))&&stateValid(obj.value("backup"))&&stateValid(obj.value("stage"))){
+    txnInspection=obj.toVariantMap();txnMessage="Observed byte states only; neither provenance nor durability verified.";
+  }else if(good&&operation=="editor-recover-stage-copy"&&obj.value("recovered").toBool()&&noProof("provenance_verified")&&noProof("transaction_completion_verified")
+   &&obj.value("revision").toString()==txnIntent.value("after").toString()&&obj.value("receipt_record_sha256").toString()==txnIntent.value("record_sha256").toString()){
+    txnInspection.clear();txnMessage="Recovery copy verified. Existing inputs and current draft preserved.";
+  }else{
+    txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction operation not confirmed. Reinspect receipt and any requested destination before retry.";
+  }
+  response.clear();message=draft==verified?"Current draft unchanged.":"Draft changed; validating…";if(draft!=verified)debounce.start();emit changed();return;
+ }
  if(discardHistoryResult&&historyRead(operation)){response.clear();process.setArguments({});if(draft!=verified)debounce.start();emit changed();return;}
  if(timedOut){if(historyRead(operation)){response.clear();process.setArguments({});historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History operation uncertain. Inspect any requested destination before retry.";if(draft!=verified)debounce.start();}if(automatic)stopAutomatic("Automatic recovery stopped: outcome uncertain. Inspect the selected directory.");emit changed();return;}
- if(operation!="editor-open"&&pending!=draft&&!automatic&&!historyRead(operation)){validated=false;message="Draft changed; validating…";debounce.start();emit changed();return;}
+ if(operation!="editor-open"&&pending!=draft&&!automatic&&!auxiliaryRead(operation)){validated=false;message="Draft changed; validating…";debounce.start();emit changed();return;}
  QJsonParseError err;
  const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();
  if(historyRead(operation)){
