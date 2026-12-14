@@ -5,6 +5,8 @@ use std::{fmt, ops::Range};
 pub mod authentication;
 pub mod confidential;
 pub mod editor;
+#[cfg(target_os = "linux")]
+pub mod editor_io;
 pub mod expression;
 pub mod host;
 pub mod layout;

@@ -532,8 +532,60 @@ fn adoption_command(args: &[std::ffi::OsString]) -> Result<(), String> {
         .write_all(&result)
         .map_err(|_| "output failed".into())
 }
+#[cfg(target_os = "linux")]
+fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
+    use goreemark::{editor_io, viewer::MAX_MODEL};
+    let op = args[0].to_str().ok_or("invalid editor operation")?;
+    let expected = match op {
+        "editor-open" => 2,
+        "editor-preview" => 3,
+        "editor-save-as" => 4,
+        _ => return Err("unknown editor operation".into()),
+    };
+    if args.len() != expected {
+        return Err("invalid editor arguments".into());
+    }
+    let path = Path::new(&args[1]);
+    let original = editor_io::read(path)?;
+    let reply = if op == "editor-open" {
+        editor_io::open(&original)?
+    } else {
+        let revision = args[2].to_str().ok_or("invalid revision")?;
+        let mut candidate = Vec::new();
+        io::stdin()
+            .lock()
+            .take((MAX_SOURCE + 1) as u64)
+            .read_to_end(&mut candidate)
+            .map_err(|_| "cannot read draft")?;
+        if candidate.len() > MAX_SOURCE {
+            return Err("draft exceeds limit".into());
+        }
+        if op == "editor-preview" {
+            editor_io::validate(&original, revision, &candidate)?
+        } else {
+            editor_io::save_as(path, revision, &candidate, Path::new(&args[3]))?;
+            serde_json::json!({"version":1,"saved":true})
+        }
+    };
+    let data = serde_json::to_vec(&reply).map_err(|_| "cannot encode editor response")?;
+    if data.len() > MAX_MODEL + 2 * 1024 * 1024 {
+        return Err("editor response exceeds limit".into());
+    }
+    io::stdout()
+        .lock()
+        .write_all(&data)
+        .map_err(|_| "output failed".into())
+}
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(target_os = "linux")]
+    if args
+        .first()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| matches!(s, "editor-open" | "editor-preview" | "editor-save-as"))
+    {
+        return editor_command(&args);
+    }
     if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
         matches!(
             s,
@@ -584,6 +636,8 @@ fn run() -> Result<(), String> {
     }
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)\ngoreemark viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY\nviewer-decrypt-host FILE IDENTITY | viewer-decrypt-auth-host FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark import-markdown|export-markdown|edit-revision FILE\ngoreemark edit-candidate ORIGINAL EXPECTED_SHA256 CANDIDATE\ngoreemark preview-source|preview-package FILE");
+        #[cfg(target_os = "linux")]
+        println!("goreemark editor-open ABSOLUTE_FILE\ngoreemark editor-preview ABSOLUTE_FILE EXPECTED_SHA256 (draft via stdin)\ngoreemark editor-save-as ABSOLUTE_FILE EXPECTED_SHA256 NEW_ABSOLUTE_GMD (draft via stdin)");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {
