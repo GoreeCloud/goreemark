@@ -1,4 +1,4 @@
-//! Linux-only local save-as. Trusted directory; never replaces an existing path.
+//! Linux-only local persistence. Save-as never overwrites; guarded replacement is explicit and cooperative.
 use crate::{
     editor,
     sdk::{self, PreviewInput},
@@ -125,6 +125,24 @@ fn publish(
     if fs::symlink_metadata(dest).is_ok() {
         return Err("destination already exists".into());
     }
+    let mut stage = stage_bytes(parent, candidate, limit)?;
+    before_publish()?;
+    fs::hard_link(stage.0.as_ref().ok_or("missing staging path")?, dest).map_err(|_| {
+        "publication denied; destination may already exist or filesystem lacks hard links"
+    })?;
+    if read_limit(dest, limit).ok().as_deref() != Some(candidate) {
+        return Err("copy published; readback uncertain; inspect destination before retry".into());
+    }
+    fs::remove_file(stage.0.take().ok_or("missing staging path")?).map_err(|_| {
+        "copy published; staging cleanup uncertain; inspect destination before retry"
+    })?;
+    File::open(parent)
+        .and_then(|f| f.sync_all())
+        .map_err(|_| "copy published; directory durability uncertain; inspect before retry")?;
+    Ok(())
+}
+
+fn stage_bytes(parent: &Path, candidate: &[u8], limit: usize) -> Result<Staged, String> {
     let mut file = None;
     for _ in 0..16 {
         let p = parent.join(format!(
@@ -146,7 +164,7 @@ fn publish(
             Err(_) => return Err("cannot stage destination".into()),
         }
     }
-    let (mut stage, mut handle) = file.ok_or("cannot allocate staging file")?;
+    let (stage, mut handle) = file.ok_or("cannot allocate staging file")?;
     handle
         .write_all(candidate)
         .and_then(|_| handle.sync_all())
@@ -155,20 +173,7 @@ fn publish(
     if read_limit(stage.0.as_ref().ok_or("missing staging path")?, limit)? != candidate {
         return Err("staging readback mismatch".into());
     }
-    before_publish()?;
-    fs::hard_link(stage.0.as_ref().ok_or("missing staging path")?, dest).map_err(|_| {
-        "publication denied; destination may already exist or filesystem lacks hard links"
-    })?;
-    if read_limit(dest, limit).ok().as_deref() != Some(candidate) {
-        return Err("copy published; readback uncertain; inspect destination before retry".into());
-    }
-    fs::remove_file(stage.0.take().ok_or("missing staging path")?).map_err(|_| {
-        "copy published; staging cleanup uncertain; inspect destination before retry"
-    })?;
-    File::open(parent)
-        .and_then(|f| f.sync_all())
-        .map_err(|_| "copy published; directory durability uncertain; inspect before retry")?;
-    Ok(())
+    Ok(stage)
 }
 
 // Recovery contains untrusted draft text, not an admitted document. No paths or keys.
@@ -512,4 +517,154 @@ pub fn restore_revision_plaintext(
     }
     publish(dest, source.as_bytes(), MAX_SOURCE, || Ok(()))?;
     Ok(json!({"version":1,"restored":true,"plaintext":true,"revision":expected}))
+}
+
+/// Guarded local replacement for an explicitly private directory and cooperating
+/// writers. The directory advisory lock is NOT an OS compare-and-swap.
+pub fn replace_local(
+    original: &Path,
+    expected: &str,
+    candidate: &[u8],
+    backup: &Path,
+) -> Result<Value, String> {
+    use std::os::unix::fs::MetadataExt;
+    if !original.is_absolute()
+        || original.extension().and_then(|v| v.to_str()) != Some("gmd")
+        || backup.extension().and_then(|v| v.to_str()) != Some("gmd")
+        || original == backup
+        || fs::canonicalize(original).ok().as_deref() != Some(original)
+    {
+        return Err("require canonical absolute local .gmd source and new .gmd backup".into());
+    }
+    let parent = original.parent().ok_or("missing source directory")?;
+    if backup.parent() != Some(parent) || backup.file_name().is_none() {
+        return Err("backup must be a new file in the same private directory".into());
+    }
+    let directory = File::open(parent).map_err(|_| "cannot open private directory")?;
+    let dm = directory
+        .metadata()
+        .map_err(|_| "cannot inspect private directory")?;
+    if !dm.is_dir() || dm.mode() & 0o7777 != 0o700 {
+        return Err("transaction requires mode-0700 private directory".into());
+    }
+    directory
+        .try_lock()
+        .map_err(|_| "directory transaction lock unavailable; no replacement")?;
+    let initial = fs::symlink_metadata(original).map_err(|_| "cannot inspect source")?;
+    if !initial.is_file()
+        || initial.nlink() != 1
+        || initial.mode() & 0o7777 != 0o600
+        || initial.uid() != dm.uid()
+    {
+        return Err("require singly linked mode-0600 source owned by directory owner".into());
+    }
+    let original_bytes = read(original)?;
+    let encoded = prepare_gui(&original_bytes, expected, candidate)?;
+    if encoded.as_bytes() == original_bytes {
+        return Err("unchanged draft; replacement not needed".into());
+    }
+    let same_source = || -> Result<(), String> {
+        let m = fs::symlink_metadata(original).map_err(|_| "source revision conflict")?;
+        if !m.is_file()
+            || m.dev() != initial.dev()
+            || m.ino() != initial.ino()
+            || m.nlink() != 1
+            || m.mode() != initial.mode()
+            || m.uid() != initial.uid()
+            || m.gid() != initial.gid()
+            || m.mtime() != initial.mtime()
+            || m.mtime_nsec() != initial.mtime_nsec()
+            || m.ctime() != initial.ctime()
+            || m.ctime_nsec() != initial.ctime_nsec()
+            || read(original)? != original_bytes
+        {
+            return Err("source revision or metadata conflict".into());
+        }
+        Ok(())
+    };
+    // Persist candidate first, then exclusive exact backup; never roll back by
+    // replacing an unknown current revision or removing a published backup.
+    let mut stage = stage_bytes(parent, encoded.as_bytes(), MAX_SOURCE)?;
+    let staged = stage.0.as_ref().ok_or("missing stage")?;
+    let sm = fs::symlink_metadata(staged).map_err(|_| "cannot inspect stage")?;
+    if sm.uid() != initial.uid() || sm.gid() != initial.gid() || sm.mode() & 0o7777 != 0o600 {
+        return Err("replacement ownership or mode would differ".into());
+    }
+    publish(backup, &original_bytes, MAX_SOURCE, same_source)?;
+    same_source()?;
+    if read(backup)? != original_bytes {
+        return Err("backup readback conflict; no replacement".into());
+    }
+    // Explicit test-only fault points, absent from production builds.
+    #[cfg(test)]
+    transaction_fault("before_replace")?;
+    fs::rename(staged, original)
+        .map_err(|_| "replacement failed; backup retained; inspect state")?;
+    stage.0 = None;
+    #[cfg(test)]
+    transaction_fault("after_replace")?;
+    directory
+        .sync_all()
+        .map_err(|_| "replacement durability uncertain; backup retained; inspect state")?;
+    if read(original).ok().as_deref() != Some(encoded.as_bytes())
+        || read(backup).ok().as_deref() != Some(original_bytes.as_slice())
+    {
+        return Err("replacement readback uncertain; backup retained; inspect state".into());
+    }
+    Ok(
+        json!({"version":1,"saved":true,"previous_revision":expected,"revision":editor::revision(encoded.as_bytes()),"backup_verified":true}),
+    )
+}
+#[cfg(test)]
+thread_local! {static TRANSACTION_FAULT:std::cell::Cell<&'static str>=const{std::cell::Cell::new("")};}
+#[cfg(test)]
+fn transaction_fault(point: &str) -> Result<(), String> {
+    if TRANSACTION_FAULT.with(|f| f.get() == point) {
+        Err("synthetic interruption; inspect source and backup".into())
+    } else {
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod transaction_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    struct Fixture(std::path::PathBuf);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    #[test]
+    fn interruptions_preserve_backup_and_known_bytes() {
+        for point in ["before_replace", "after_replace"] {
+            let dir = std::env::temp_dir().join(format!(
+                "gmd-transaction-test-{}-{}",
+                std::process::id(),
+                COUNTER.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&dir).unwrap();
+            let fixture = Fixture(dir);
+            fs::set_permissions(&fixture.0, fs::Permissions::from_mode(0o700)).unwrap();
+            let original = fixture.0.join("source.gmd");
+            let backup = fixture.0.join("backup.gmd");
+            let before = b"<!-- goreemark:0.1 -->\n# Original\n";
+            let after = b"<!-- goreemark:0.1 -->\n# Updated\n";
+            fs::write(&original, before).unwrap();
+            fs::set_permissions(&original, fs::Permissions::from_mode(0o600)).unwrap();
+            TRANSACTION_FAULT.with(|f| f.set(point));
+            let result = replace_local(&original, &editor::revision(before), after, &backup);
+            TRANSACTION_FAULT.with(|f| f.set(""));
+            assert!(result.is_err());
+            assert_eq!(fs::read(backup).unwrap(), before);
+            assert_eq!(
+                fs::read(original).unwrap(),
+                if point == "before_replace" {
+                    before.as_slice()
+                } else {
+                    after.as_slice()
+                }
+            );
+        }
+    }
 }
