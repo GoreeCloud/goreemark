@@ -7,6 +7,9 @@
 #include <QDir>
 #include <QUuid>
 #include <QCryptographicHash>
+namespace {
+bool historyRead(const QString &op){return op.startsWith("editor-revision-inspect")||op.startsWith("editor-revision-diff")||op.startsWith("editor-revision-restore");}
+}
 EditorController::EditorController(QObject *parent):QObject(parent){
  autoTimer.setParent(this);
  autoTimer.setObjectName("automaticCheckpointTimer");
@@ -22,14 +25,14 @@ EditorController::EditorController(QObject *parent):QObject(parent){
  });
  connect(&process,&QProcess::readyReadStandardError,this,[this]{process.readAllStandardError();});
  connect(&process,&QProcess::started,this,[this]{
-  if(operation!="editor-open"&&!operation.startsWith("editor-recover")&&operation!="editor-revision-inspect"&&operation!="editor-revision-diff"&&operation!="editor-revision-restore"){
+  if(operation!="editor-open"&&!operation.startsWith("editor-recover")&&!historyRead(operation)){
    auto bytes=pending.toUtf8();
    if(process.write(bytes)!=bytes.size()){stop("Could not send draft.");return;}
   }
   process.closeWriteChannel();
  });
  connect(&process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){
-  if(e==QProcess::FailedToStart){deadline.stop();running=false;if(operation=="editor-revision-inspect"||operation=="editor-revision-diff"||operation=="editor-revision-restore"){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
+  if(e==QProcess::FailedToStart){deadline.stop();running=false;if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
  });
  connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&EditorController::finish);
 }
@@ -52,7 +55,6 @@ void EditorController::restoreUrl(const QUrl &url){if(url.isLocalFile()&&url.hos
 void EditorController::checkpoint(const QString &destination){if(loaded&&!running){debounce.stop();launch("editor-checkpoint",destination);}}
 void EditorController::restore(const QString &recovery){if(loaded&&!running){debounce.stop();launch("editor-recover",recovery);}}
 namespace {
-bool historyRead(const QString &op){return op=="editor-revision-inspect"||op=="editor-revision-diff"||op=="editor-revision-restore";}
 bool digestValid(const QString &s){return QRegularExpression("^[0-9a-f]{64}$").match(s).hasMatch();}
 bool localUrl(const QUrl &u){return u.isLocalFile()&&u.host().isEmpty()&&!u.hasQuery()&&!u.hasFragment();}
 QStringList validRecipients(const QString &input){
@@ -76,7 +78,7 @@ void EditorController::inspectRevision(const QUrl &record){
  debounce.stop();launch("editor-revision-inspect",historyPath);
 }
 void EditorController::compareRevision(const QUrl &record){
- if(!loaded||running||historyInfo.isEmpty())return;
+ if(!loaded||running||historyInfo.isEmpty()||historyInfo.value("encrypted").toBool())return;
  historyComparison.clear();
  if(!localUrl(record)||!trustedFile(record.toLocalFile())||!record.toLocalFile().endsWith(".gmdrev")){
   historyMessage="Choose another trusted local .gmdrev record.";emit changed();return;
@@ -85,12 +87,50 @@ void EditorController::compareRevision(const QUrl &record){
  launch("editor-revision-diff",historyPath,{record.toLocalFile()});
 }
 void EditorController::restoreRevision(const QUrl &destination){
- if(!loaded||running||historyInfo.isEmpty())return;
+ if(!loaded||running||historyInfo.isEmpty()||historyInfo.value("encrypted").toBool())return;
  if(!localUrl(destination)||!QFileInfo(destination.toLocalFile()).isAbsolute()||!destination.toLocalFile().endsWith(".gmd")){
   historyMessage="Choose a new local .gmd destination.";emit changed();return;
  }
  historyMessage="Restoring selected revision to a new copy…";debounce.stop();
  launch("editor-revision-restore",historyPath,{historyInfo.value("revision").toString(),destination.toLocalFile()});
+}
+void EditorController::clearHistory(){
+ if(running&&historyRead(operation))discardHistoryResult=true;
+ historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage.clear();emit changed();
+}
+void EditorController::snapshotEncryptedRevision(const QUrl &destination,const QString &recipients){
+ if(!valid())return;
+ const auto keys=validRecipients(recipients);
+ if(!localUrl(destination)||!QFileInfo(destination.toLocalFile()).isAbsolute()||!destination.toLocalFile().endsWith(".gmdrev.age")||keys.isEmpty()){
+  failure="Choose a new local encrypted revision and valid unique public recipients.";emit changed();return;
+ }
+ debounce.stop();launch("editor-revision-snapshot-encrypted",destination.toLocalFile(),keys);
+}
+void EditorController::inspectEncryptedRevision(const QUrl &record,const QUrl &identity){
+ if(!loaded||running)return;
+ clearHistory();
+ if(!localUrl(record)||!localUrl(identity)||!trustedFile(record.toLocalFile())||!record.toLocalFile().endsWith(".gmdrev.age")||!trustedFile(identity.toLocalFile())){
+  historyMessage="Choose a local encrypted revision and private regular identity.";emit changed();return;
+ }
+ historyPath=record.toLocalFile();historyMessage="Inspecting encrypted revision…";debounce.stop();
+ launch("editor-revision-inspect-encrypted",historyPath,{identity.toLocalFile()});
+}
+void EditorController::compareEncryptedRevision(const QUrl &record,const QUrl &leftIdentity,const QUrl &rightIdentity){
+ if(!loaded||running||!historyInfo.value("encrypted").toBool())return;
+ historyComparison.clear();
+ if(!localUrl(record)||!localUrl(leftIdentity)||!localUrl(rightIdentity)||!trustedFile(record.toLocalFile())||!record.toLocalFile().endsWith(".gmdrev.age")||!trustedFile(leftIdentity.toLocalFile())||!trustedFile(rightIdentity.toLocalFile())){
+  historyMessage="Choose a local encrypted revision and both private identities.";emit changed();return;
+ }
+ historyMessage="Comparing encrypted revisions…";debounce.stop();
+ launch("editor-revision-diff-encrypted",historyPath,{leftIdentity.toLocalFile(),record.toLocalFile(),rightIdentity.toLocalFile()});
+}
+void EditorController::exportEncryptedRevisionPlaintext(const QUrl &destination,const QUrl &identity){
+ if(!loaded||running||!historyInfo.value("encrypted").toBool())return;
+ if(!localUrl(destination)||!localUrl(identity)||!trustedFile(identity.toLocalFile())||!QFileInfo(destination.toLocalFile()).isAbsolute()||!destination.toLocalFile().endsWith(".gmd")){
+  historyMessage="Choose a new plaintext .gmd destination and private identity.";emit changed();return;
+ }
+ historyMessage="Exporting explicit plaintext copy…";debounce.stop();
+ launch("editor-revision-restore-plaintext",historyPath,{identity.toLocalFile(),historyInfo.value("revision").toString(),destination.toLocalFile()});
 }
 void EditorController::snapshotUrl(const QUrl &destination){
  if(!valid())return;
@@ -158,45 +198,47 @@ void EditorController::launch(const QString &op,const QString &destination,const
  if(op!="editor-open"&&!op.startsWith("editor-recover")&&!historyRead(op)&&(draft.toUtf8().size()>256*1024||QString::fromUtf8(draft.toUtf8())!=draft)){
   validated=false;failure="Draft exceeds byte limit or is not valid Unicode.";emit changed();return;
  }
- operation=op;pending=draft;response.clear();timedOut=false;running=true;failure.clear();message="Working…";emit changed();
+ discardHistoryResult=false;operation=op;pending=draft;response.clear();timedOut=false;running=true;failure.clear();message="Working…";emit changed();
  QStringList args;
  if(op.startsWith("editor-checkpoint"))args={op,revision,destination};
  else if(op.startsWith("editor-recover")||historyRead(op))args={op,destination};
- else {args={op,path};if(op!="editor-open")args<<revision;if(op=="editor-save-as"||op=="editor-revision-snapshot")args<<destination;}
+ else {args={op,path};if(op!="editor-open")args<<revision;if(op=="editor-save-as"||op.startsWith("editor-revision-snapshot"))args<<destination;}
  args.append(extra);
  QProcessEnvironment env;env.insert("LANG","C.UTF-8");process.setProcessEnvironment(env);
  process.setProgram(engine);process.setArguments(args);process.start();deadline.start();
 }
 void EditorController::stop(const QString &why){
- timedOut=true;validated=false;model.clear();failure=why;process.kill();emit changed();
+ timedOut=true;if(!historyRead(operation)){validated=false;model.clear();}failure=why;process.kill();emit changed();
 }
 void EditorController::finish(int code,QProcess::ExitStatus exit){
  deadline.stop();running=false;response+=process.readAllStandardOutput();
  const bool automatic=autoOperation;autoOperation=false;
- if(timedOut){if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History operation uncertain. Inspect any requested destination before retry.";if(draft!=verified)debounce.start();}if(automatic)stopAutomatic("Automatic recovery stopped: outcome uncertain. Inspect the selected directory.");emit changed();return;}
+ if(discardHistoryResult&&historyRead(operation)){response.clear();process.setArguments({});if(draft!=verified)debounce.start();emit changed();return;}
+ if(timedOut){if(historyRead(operation)){response.clear();process.setArguments({});historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History operation uncertain. Inspect any requested destination before retry.";if(draft!=verified)debounce.start();}if(automatic)stopAutomatic("Automatic recovery stopped: outcome uncertain. Inspect the selected directory.");emit changed();return;}
  if(operation!="editor-open"&&pending!=draft&&!automatic&&!historyRead(operation)){validated=false;message="Draft changed; validating…";debounce.start();emit changed();return;}
  QJsonParseError err;
  const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();
  if(historyRead(operation)){
+  process.setArguments({});
   const bool good=code==0&&exit==QProcess::NormalExit&&response.size()<=6*1024*1024&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1;
   const auto expected=historyInfo.value("revision").toString();
-  if(good&&operation=="editor-revision-inspect"&&digestValid(obj.value("revision").toString())&&digestValid(obj.value("parent").toString())&&obj.value("bytes").isDouble()&&obj.value("lines").isDouble()&&(obj.value("newline").toString()=="LF"||obj.value("newline").toString()=="CRLF")){
-   historyInfo=obj.toVariantMap();historyMessage="Selected revision validated. Plaintext record; not authenticated.";
-  }else if(good&&operation=="editor-revision-diff"&&obj.value("left_revision").toString()==expected&&digestValid(obj.value("right_revision").toString())&&obj.value("identical").isBool()&&obj.value("left_changed_lines").isDouble()&&obj.value("right_changed_lines").isDouble()&&obj.value("rows").isArray()&&(obj.value("detail").toString()=="complete"||obj.value("detail").toString()=="summary-only")){
+  if(good&&operation.startsWith("editor-revision-inspect")&&(obj.value("encrypted").toBool()==operation.endsWith("-encrypted"))&&digestValid(obj.value("revision").toString())&&digestValid(obj.value("parent").toString())&&obj.value("bytes").isDouble()&&obj.value("lines").isDouble()&&(obj.value("newline").toString()=="LF"||obj.value("newline").toString()=="CRLF")){
+   historyInfo=obj.toVariantMap();historyMessage=obj.value("encrypted").toBool()?"Encrypted revision validated. Sender not authenticated.":"Selected revision validated. Plaintext record; not authenticated.";
+  }else if(good&&operation.startsWith("editor-revision-diff")&&(obj.value("encrypted").toBool()==operation.endsWith("-encrypted"))&&obj.value("left_revision").toString()==expected&&digestValid(obj.value("right_revision").toString())&&obj.value("identical").isBool()&&obj.value("left_changed_lines").isDouble()&&obj.value("right_changed_lines").isDouble()&&obj.value("rows").isArray()&&(obj.value("detail").toString()=="complete"||obj.value("detail").toString()=="summary-only")){
    historyComparison=obj.toVariantMap();historyMessage="Comparison verified. Unchanged outer lines omitted; large changes show summary only.";
-  }else if(good&&operation=="editor-revision-restore"&&obj.value("restored").toBool()&&obj.value("revision").toString()==expected){
-   historyMessage="Historical revision restored to new copy. Current draft and original preserved.";
+  }else if(good&&operation.startsWith("editor-revision-restore")&&(obj.value("plaintext").toBool()==operation.endsWith("-plaintext"))&&obj.value("restored").toBool()&&obj.value("revision").toString()==expected){
+   historyMessage=operation.endsWith("-plaintext")?"Plaintext export verified. Current draft and encrypted record preserved.":"Historical revision restored to new copy. Current draft and original preserved.";
   }else{
    historyInfo.clear();historyComparison.clear();historyPath.clear();
    historyMessage="History operation not confirmed. Reinspect the record; inspect any requested destination before retry.";
   }
-  if(draft!=verified)debounce.start();
+  response.clear();if(draft!=verified)debounce.start();
   emit changed();return;
  }
  if(code!=0||exit!=QProcess::NormalExit||response.size()>6*1024*1024||err.error!=QJsonParseError::NoError||!doc.isObject()||obj.value("version").toInt()!=1){
   if(operation=="editor-open"||operation=="editor-preview"||operation=="editor-save-as"){validated=false;model.clear();}
   if(automatic){stopAutomatic("Automatic recovery stopped: copy not confirmed. Inspect the selected directory.");if(draft!=verified)debounce.start();}
-  failure=(operation=="editor-save-as"||operation=="editor-revision-snapshot"||operation.startsWith("editor-checkpoint"))?"Copy not confirmed. Original preserved; inspect destination before retry.":operation.startsWith("editor-recover")?"Recovery rejected. Current draft preserved.":"Draft rejected or original revision changed.";message.clear();emit changed();return;
+  failure=(operation=="editor-save-as"||operation.startsWith("editor-revision-snapshot")||operation.startsWith("editor-checkpoint"))?"Copy not confirmed. Original preserved; inspect destination before retry.":operation.startsWith("editor-recover")?"Recovery rejected. Current draft preserved.":"Draft rejected or original revision changed.";message.clear();emit changed();return;
  }
  if(operation.startsWith("editor-checkpoint")){
   if(!obj.value("saved").toBool()){if(automatic)stopAutomatic("Automatic recovery stopped: copy not confirmed.");failure="Recovery copy not confirmed; inspect destination.";emit changed();return;}
@@ -219,11 +261,11 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   }
   draft=obj.value("source").toString();recoveryMessage=operation=="editor-recover-encrypted"?"Encrypted recovery draft restored; no document overwritten.":"Recovery draft restored; no document overwritten.";validated=false;model.clear();message="Recovered draft; validating…";emit restored(draft);debounce.start();emit changed();return;
  }
- if(operation=="editor-revision-snapshot"){
-  if(!obj.value("saved").toBool()||obj.value("parent").toString()!=revision||obj.value("revision").toString().size()!=64){
+ if(operation.startsWith("editor-revision-snapshot")){
+  if(!obj.value("saved").toBool()||obj.value("encrypted").toBool()!=operation.endsWith("-encrypted")||obj.value("parent").toString()!=revision||obj.value("revision").toString().size()!=64){
    failure="Revision snapshot not confirmed; inspect destination.";emit changed();return;
   }
-  message="Revision snapshot verified. Draft is not a saved document.";emit changed();return;
+  message=operation.endsWith("-encrypted")?"Encrypted revision snapshot verified. Draft is not a saved document.":"Revision snapshot verified. Draft is not a saved document.";emit changed();return;
  }
  if(operation=="editor-save-as"){
   if(!obj.value("saved").toBool()){validated=false;failure="Save not confirmed; inspect destination.";emit changed();return;}
