@@ -73,3 +73,6 @@ Session-only automatic recovery of changed unsaved drafts, explicit trusted loca
 
 ## dev.20 explicit revision history
 Validated plaintext revision snapshots, canonical record and source digests, native snapshot creation, CLI inspection, bounded comparison and exclusive exact-byte restoration. See EDITOR.md. No automatic history catalog, encrypted snapshots, in-place replacement or Candidate promotion.
+
+## dev.21 native selected-record history
+Native revision inspection, changed-span comparison summary and exact new-copy restoration. See EDITOR.md. No history catalog, full text diff, encrypted revisions or in-place replacement.

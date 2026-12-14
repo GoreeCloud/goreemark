@@ -23,6 +23,38 @@ Pane{
   onClosed:chosen=""
  }
  FileDialog{
+  id:historyPicker;fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"]
+  onAccepted:controller.inspectRevision(selectedFile)
+ }
+ FileDialog{
+  id:comparePicker;fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"]
+  onAccepted:controller.compareRevision(selectedFile)
+ }
+ FileDialog{
+  id:historyDestination;fileMode:FileDialog.SaveFile;nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd"
+  onAccepted:controller.restoreRevision(selectedFile)
+ }
+ Dialog{
+  id:historyDialog;objectName:"historyDialog";title:"Revision history · selected records"
+  modal:true;anchors.centerIn:parent;width:Math.min(560,root.width-24);height:Math.min(570,root.height-24)
+  standardButtons:Dialog.Close
+  contentItem:ScrollView{
+   clip:true;contentWidth:availableWidth
+   ColumnLayout{
+    width:historyDialog.availableWidth
+    Label{text:"Select a plaintext revision snapshot. Records are validated but not authenticated. No automatic history discovery.";wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
+    Button{text:"Inspect revision…";enabled:!controller.busy;onClicked:historyPicker.open()}
+    Label{objectName:"historyStatus";text:controller.historyNotice;wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
+    Label{objectName:"historyDetails";visible:!!controller.history.revision;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText
+     text:controller.history.revision?"Revision: "+controller.history.revision+"\nRecorded parent: "+controller.history.parent+"\n"+controller.history.bytes+" bytes · "+controller.history.lines+" lines · "+controller.history.newline:""}
+    Button{text:"Compare another revision…";enabled:!!controller.history.revision&&!controller.busy;onClicked:comparePicker.open()}
+    Label{objectName:"historyComparison";visible:!!controller.comparison.right_revision;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText
+     text:controller.comparison.right_revision?(controller.comparison.identical?"Identical source bytes":"Changed line span: "+controller.comparison.left_changed_lines+" → "+controller.comparison.right_changed_lines)+"\nCommon prefix: "+controller.comparison.common_prefix_lines+" · suffix: "+controller.comparison.common_suffix_lines+"\nOther revision: "+controller.comparison.right_revision+"\n"+(controller.comparison.same_recorded_parent?"Same recorded parent":"Different recorded parents"):""}
+    Button{objectName:"restoreHistory";text:"Restore inspected revision as new copy…";enabled:!!controller.history.revision&&!controller.busy;Layout.fillWidth:true;onClicked:historyDestination.open()}
+   }
+  }
+ }
+ FileDialog{
   id:checkpointPicker;fileMode:FileDialog.SaveFile;nameFilters:["Recovery copy (*.gmdrecover)"];defaultSuffix:"gmdrecover"
   onAccepted:controller.checkpointUrl(selectedFile)
  }
@@ -102,6 +134,7 @@ Pane{
    Button{text:"Save copy…";objectName:"save";enabled:controller.valid;onClicked:destination.open()}
    Button{text:"Revision…";objectName:"revisionSnapshot";enabled:controller.valid;onClicked:snapshotPicker.open()}
   }
+  Button{text:"Revision history…";objectName:"revisionHistory";enabled:controller.openedSource&&!controller.busy;onClicked:historyDialog.open()}
   RowLayout{
    Button{text:"Plain recovery…";enabled:controller.openedSource&&!controller.busy&&controller.dirty;onClicked:checkpointPicker.open()}
    Button{text:"Restore plain…";enabled:controller.openedSource&&!controller.busy;onClicked:restorePicker.open()}
