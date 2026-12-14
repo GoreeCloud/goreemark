@@ -91,3 +91,6 @@ Explicit Linux CLI replacement for private local directories with cooperating wr
 
 ## dev.26 interrupted-save qualification
 Four actual controlled child-process termination cases on local ext4, exact source and backup readback, lock release and explicit subsequent transaction. See EDITOR.md. Native in-place save, power-loss and storage qualification remain outstanding.
+
+## dev.27 interrupted-save inspection
+Read-only explicit source, backup and optional staging-file classification against independently known old/new digests. No automatic recovery, deletion, provenance or durability claim. See EDITOR.md.
