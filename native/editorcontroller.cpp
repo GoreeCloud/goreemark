@@ -2,6 +2,8 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
+#include <algorithm>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QDir>
@@ -11,7 +13,8 @@ namespace {
 bool replacement(const QString &op){return op=="editor-replace-local-with-receipt";}
 bool transactionRead(const QString &op){return op=="editor-read-save-receipt"||op=="editor-inspect-interrupted-save"||op=="editor-recover-stage-copy";}
 bool historyRead(const QString &op){return op.startsWith("editor-revision-inspect")||op.startsWith("editor-revision-diff")||op.startsWith("editor-revision-restore");}
-bool auxiliaryRead(const QString &op){return historyRead(op)||transactionRead(op);}
+bool catalogOperation(const QString &op){return op=="editor-catalog-create"||op=="editor-catalog-inspect"||op=="editor-catalog-verify";}
+bool auxiliaryRead(const QString &op){return historyRead(op)||transactionRead(op)||catalogOperation(op);}
 }
 EditorController::EditorController(QObject *parent):QObject(parent){
  autoTimer.setParent(this);
@@ -35,7 +38,7 @@ EditorController::EditorController(QObject *parent):QObject(parent){
   process.closeWriteChannel();
  });
  connect(&process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){
-  if(e==QProcess::FailedToStart){deadline.stop();running=false;pendingCopyPath.clear();if(replacement(operation)){fenceReplacement();emit changed();return;}if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
+  if(e==QProcess::FailedToStart){deadline.stop();running=false;pendingCopyPath.clear();if(replacement(operation)){fenceReplacement();emit changed();return;}if(catalogOperation(operation)){catalogInfo.clear();catalogPath.clear();catalogExpectedNames.clear();catalogMatches=false;catalogMessage="Catalog engine unavailable. Inspect any requested destination before retry.";if(draft!=verified)debounce.start();}else if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
  });
  connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&EditorController::finish);
 }
@@ -137,6 +140,43 @@ void EditorController::exportEncryptedRevisionPlaintext(const QUrl &destination,
  }
  historyMessage="Exporting explicit plaintext copy…";debounce.stop();
  launch("editor-revision-restore-plaintext",historyPath,{identity.toLocalFile(),historyInfo.value("revision").toString(),destination.toLocalFile()});
+}
+void EditorController::clearCatalog(){
+ if(running&&catalogOperation(operation))discardCatalogResult=true;
+ catalogInfo.clear();catalogPath.clear();catalogExpectedNames.clear();catalogMatches=false;catalogMessage.clear();emit changed();
+}
+void EditorController::createCatalog(const QUrl &destination,const QVariantList &records){
+ if(!loaded||running)return;
+ clearCatalog();
+ const auto output=destination.toLocalFile();
+ const auto parent=QFileInfo(output).absolutePath();
+ if(!localUrl(destination)||!QFileInfo(output).isAbsolute()||!output.endsWith(".gmdcat")||records.isEmpty()||records.size()>32){
+  catalogMessage="Choose a new local .gmdcat and 1–32 plaintext revision records.";emit changed();return;
+ }
+ QStringList paths,names;
+ for(const auto &record:records){
+  const QUrl url=record.toUrl();const auto file=url.toLocalFile();const QFileInfo info(file);
+  if(!localUrl(url)||!trustedFile(file)||!file.endsWith(".gmdrev")||info.absolutePath()!=parent||names.contains(info.fileName())){
+   catalogMessage="Choose distinct trusted plaintext revision files in the catalog directory.";emit changed();return;
+  }
+  paths<<file;names<<info.fileName();
+ }
+ catalogExpectedNames=names;catalogPath=output;catalogMessage="Creating explicit revision catalog…";debounce.stop();
+ launch("editor-catalog-create",output,paths);
+}
+void EditorController::inspectCatalog(const QUrl &record){
+ if(!loaded||running)return;
+ clearCatalog();
+ if(!localUrl(record)||!trustedFile(record.toLocalFile())||!record.toLocalFile().endsWith(".gmdcat")){
+  catalogMessage="Choose a trusted local .gmdcat catalog.";emit changed();return;
+ }
+ catalogPath=record.toLocalFile();catalogMessage="Reading catalog metadata only…";debounce.stop();
+ launch("editor-catalog-inspect",catalogPath);
+}
+void EditorController::verifyCatalog(){
+ if(!loaded||running||catalogInfo.isEmpty())return;
+ catalogMatches=false;catalogMessage="Verifying explicitly listed revision records…";debounce.stop();
+ launch("editor-catalog-verify",catalogPath,{catalogInfo.value("catalog_sha256").toString()});
 }
 void EditorController::clearTransaction(){
  if(running&&transactionRead(operation))discardTxnResult=true;
@@ -255,7 +295,7 @@ void EditorController::launch(const QString &op,const QString &destination,const
  if(op!="editor-open"&&!op.startsWith("editor-recover")&&!auxiliaryRead(op)&&(draft.toUtf8().size()>256*1024||QString::fromUtf8(draft.toUtf8())!=draft)){
   validated=false;failure="Draft exceeds byte limit or is not valid Unicode.";emit changed();return;
  }
- discardHistoryResult=false;discardTxnResult=false;operation=op;pending=draft;response.clear();timedOut=false;running=true;failure.clear();message="Working…";emit changed();
+ discardHistoryResult=false;discardTxnResult=false;discardCatalogResult=false;operation=op;pending=draft;response.clear();timedOut=false;running=true;failure.clear();message="Working…";emit changed();
  QStringList args;
  if(op.startsWith("editor-checkpoint"))args={op,revision,destination};
  else if(op.startsWith("editor-recover")||auxiliaryRead(op))args={op,destination};
@@ -284,6 +324,34 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   revision=next;initial=pending;saved=pending;verified=pending;validated=true;
   recoveryMessage.clear();message="Replacement, backup and receipt verified. Editing new revision.";
   emit changed();return;
+ }
+ if(catalogOperation(operation)){
+  process.setArguments({});
+  QJsonParseError err;const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();
+  const bool good=!timedOut&&code==0&&exit==QProcess::NormalExit&&response.size()<=65536&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1&&obj.value("ancestry_verified").isBool()&&!obj.value("ancestry_verified").toBool();
+  const auto manifest=obj.value("catalog").toObject();const auto entries=manifest.value("entries").toArray();
+  bool manifestGood=manifest.value("version").toInt()==1&&manifest.value("kind").toString()=="goreemark-revision-catalog"&&digestValid(manifest.value("catalog_sha256").toString())&&!entries.isEmpty()&&entries.size()<=32;
+  QStringList names;
+  for(const auto &value:entries){
+   const auto entry=value.toObject();const auto name=entry.value("name").toString();
+   const auto size=entry.value("bytes").toInt(-1),lines=entry.value("lines").toInt(-1);
+   if(!value.isObject()||name.isEmpty()||!name.endsWith(".gmdrev")||name.toUtf8().size()>255||name.contains('/')||name.contains('\\')||name.contains(QRegularExpression("[\\x00-\\x1f\\x7f-\\x9f]"))||names.contains(name)
+    ||!digestValid(entry.value("file_sha256").toString())||!digestValid(entry.value("parent").toString())||!digestValid(entry.value("revision").toString())||size<1||size>256*1024||lines<1||lines>256*1024
+    ||(entry.value("newline").toString()!="LF"&&entry.value("newline").toString()!="CRLF"))manifestGood=false;
+   names<<name;
+  }
+  auto expectedNames=catalogExpectedNames;
+  std::sort(names.begin(),names.end());std::sort(expectedNames.begin(),expectedNames.end());
+  if(discardCatalogResult){catalogInfo.clear();catalogPath.clear();catalogMatches=false;catalogMessage.clear();}
+  else if(good&&manifestGood&&((operation=="editor-catalog-create"&&obj.value("saved").toBool()&&names==expectedNames)||(operation=="editor-catalog-inspect"&&obj.value("records_verified").isBool()&&!obj.value("records_verified").toBool()))){
+   catalogInfo=manifest.toVariantMap();catalogMatches=false;catalogMessage=operation=="editor-catalog-create"?"New catalog saved. Verify listed records explicitly; ancestry not authenticated.":"Catalog metadata validated. Listed records not opened; ancestry not authenticated.";
+  }else if(good&&operation=="editor-catalog-verify"&&obj.value("records_verified").toBool()&&obj.value("catalog_sha256").toString()==catalogInfo.value("catalog_sha256").toString()&&obj.value("count").toInt()==catalogInfo.value("entries").toList().size()){
+   catalogMatches=true;catalogMessage="Listed records matched during verification. Ancestry not authenticated.";
+  }else{
+   catalogInfo.clear();catalogPath.clear();catalogMatches=false;catalogMessage="Catalog operation not confirmed. Reinspect the catalog and any requested destination before retry.";
+  }
+  catalogExpectedNames.clear();response.clear();message=saveFence?"Replacement unresolved. Preserve a recovery copy.":draft==verified?"Current draft unchanged.":"Draft changed; validating…";
+  if(draft!=verified&&!saveFence){debounce.start();}emit changed();return;
  }
  if(transactionRead(operation)){
   process.setArguments({});

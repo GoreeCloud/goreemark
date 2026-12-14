@@ -145,6 +145,67 @@ Pane{
   }
  }
  FileDialog{
+  id:catalogPicker;fileMode:FileDialog.OpenFile;nameFilters:["Revision catalog (*.gmdcat)"]
+  onAccepted:controller.inspectCatalog(selectedFile)
+ }
+ FileDialog{
+  id:catalogRecords;fileMode:FileDialog.OpenFiles;nameFilters:["Plaintext revisions (*.gmdrev)"]
+  onAccepted:catalogCreate.records=selectedFiles
+ }
+ FileDialog{
+  id:catalogDestination;fileMode:FileDialog.SaveFile;nameFilters:["Revision catalog (*.gmdcat)"];defaultSuffix:"gmdcat"
+  onAccepted:catalogCreate.destination=selectedFile
+ }
+ Dialog{
+  id:catalogCreate;objectName:"catalogCreate";property var records:[];property url destination
+  title:"Create private plaintext revision catalog";modal:true;anchors.centerIn:parent;width:Math.min(540,root.width-24);height:Math.min(480,root.height-24)
+  standardButtons:Dialog.Cancel
+  onClosed:{catalogCreate.records=[];catalogCreate.destination=""}
+  contentItem:ScrollView{
+   clip:true;contentWidth:availableWidth
+   ColumnLayout{
+    width:catalogCreate.availableWidth
+    Label{text:"Select 1–32 plaintext revision files and a new catalog in the same private local directory. Filenames and revision digests are sensitive. No encrypted records or automatic discovery.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Button{text:"Select revision files…";onClicked:catalogRecords.open()}
+    Repeater{model:catalogCreate.records;delegate:Label{required property var modelData;text:modelData.toString();textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}}
+    Button{text:"Choose new catalog…";onClicked:catalogDestination.open()}
+    Label{text:catalogCreate.destination.toString();textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
+    Button{objectName:"confirmCatalogCreate";text:"Create new catalog";enabled:catalogCreate.records.length>0&&catalogCreate.records.length<=32&&catalogCreate.destination.toString()!==""&&!controller.busy
+     onClicked:{controller.createCatalog(catalogCreate.destination,catalogCreate.records);catalogCreate.close()}}
+   }
+  }
+ }
+ Dialog{
+  id:catalogDialog;objectName:"catalogDialog";title:"Revision catalogs"
+  modal:true;anchors.centerIn:parent;width:Math.min(700,root.width-24);height:Math.min(650,root.height-24)
+  closePolicy:controller.busy?Popup.NoAutoClose:Popup.CloseOnEscape|Popup.CloseOnPressOutside
+  footer:DialogButtonBox{Button{text:"Close";enabled:!controller.busy;onClicked:catalogDialog.close()}}
+  onClosed:controller.clearCatalog()
+  contentItem:ScrollView{
+   clip:true;contentWidth:availableWidth
+   ColumnLayout{
+    width:catalogDialog.availableWidth
+    Label{text:"Explicit private plaintext revision catalogs. Metadata inspection does not open listed records. Verification checks bytes at the time of the operation, not ancestry or complete history.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    RowLayout{
+     Button{text:"Create catalog…";objectName:"createCatalog";enabled:!controller.busy;onClicked:catalogCreate.open()}
+     Button{text:"Inspect catalog…";enabled:!controller.busy;onClicked:catalogPicker.open()}
+    }
+    Label{objectName:"catalogStatus";text:controller.catalogNotice;wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
+    Label{visible:!!controller.catalog.catalog_sha256;text:"Catalog SHA-256: "+(controller.catalog.catalog_sha256||"");wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;textFormat:Text.PlainText}
+    Repeater{
+     objectName:"catalogRows";model:controller.catalog.entries||[]
+     delegate:ColumnLayout{
+      required property var modelData;Layout.fillWidth:true
+      Label{objectName:"catalogRecordName";text:modelData.name;textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;font.bold:true}
+      Label{text:"Revision: "+modelData.revision+"\nRecorded parent: "+modelData.parent+"\nRecord SHA-256: "+modelData.file_sha256+"\n"+modelData.bytes+" bytes · "+modelData.lines+" lines · "+modelData.newline;textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
+     }
+    }
+    Button{objectName:"verifyCatalog";text:"Verify all listed records";enabled:!!controller.catalog.catalog_sha256&&!controller.busy;onClicked:controller.verifyCatalog()}
+    Label{visible:controller.catalogVerified;text:"Listed records matched during last verification. Reverify after changes.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+   }
+  }
+ }
+ FileDialog{
   id:historyPicker;fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"]
   onAccepted:controller.inspectRevision(selectedFile)
  }
@@ -283,6 +344,7 @@ Pane{
   Label{visible:controller.replacementUncertain;text:"Replacement outcome uncertain. Saving is blocked for this session. Preserve a recovery copy and inspect the source, backup and receipt before reopening.";wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
   Button{text:"Encrypted revision…";enabled:controller.valid;onClicked:encryptedSnapshotPicker.open()}
   Button{text:"Interrupted save recovery…";objectName:"transactionRecovery";enabled:controller.openedSource&&!controller.busy;onClicked:transactionDialog.open()}
+  Button{text:"Revision catalogs…";objectName:"revisionCatalogs";enabled:controller.openedSource&&!controller.busy;onClicked:catalogDialog.open()}
   Button{text:"Revision history…";objectName:"revisionHistory";enabled:controller.openedSource&&!controller.busy;onClicked:historyDialog.open()}
   RowLayout{
    Button{text:"Plain recovery…";enabled:controller.openedSource&&!controller.busy&&controller.dirty;onClicked:checkpointPicker.open()}
