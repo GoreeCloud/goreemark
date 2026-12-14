@@ -35,7 +35,7 @@ EditorController::EditorController(QObject *parent):QObject(parent){
   process.closeWriteChannel();
  });
  connect(&process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){
-  if(e==QProcess::FailedToStart){deadline.stop();running=false;if(replacement(operation)){fenceReplacement();emit changed();return;}if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
+  if(e==QProcess::FailedToStart){deadline.stop();running=false;pendingCopyPath.clear();if(replacement(operation)){fenceReplacement();emit changed();return;}if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
  });
  connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&EditorController::finish);
 }
@@ -51,6 +51,9 @@ void EditorController::update(const QString &text){
 }
 void EditorController::saveAs(const QString &destination){
  if(!valid())return;
+ if(!QFileInfo(destination).isAbsolute()||!destination.endsWith(".gmd")){failure="Choose a new absolute .gmd destination.";emit changed();return;}
+ pendingCopyPath=destination;
+ if(automaticEnabled())stopAutomatic("Automatic recovery stopped for document change. Existing copies retained.");
  debounce.stop();launch("editor-save-as",destination);
 }
 void EditorController::checkpointUrl(const QUrl &url){if(url.isLocalFile()&&url.host().isEmpty()&&!url.hasQuery()&&!url.hasFragment())checkpoint(url.toLocalFile());}
@@ -266,6 +269,7 @@ void EditorController::stop(const QString &why){
 }
 void EditorController::finish(int code,QProcess::ExitStatus exit){
  deadline.stop();running=false;response+=process.readAllStandardOutput();
+ QString copyDestination;copyDestination.swap(pendingCopyPath);
  const bool automatic=autoOperation;autoOperation=false;
  if(replacement(operation)){
   process.setArguments({});
@@ -361,8 +365,13 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   message=operation.endsWith("-encrypted")?"Encrypted revision snapshot verified. Draft is not a saved document.":"Revision snapshot verified. Draft is not a saved document.";emit changed();return;
  }
  if(operation=="editor-save-as"){
-  if(!obj.value("saved").toBool()){validated=false;failure="Save not confirmed; inspect destination.";emit changed();return;}
-  saved=pending;recoveryMessage.clear();message="New copy saved and verified. Original preserved.";emit changed();return;
+  auto bytes=pending.toUtf8();if(lineEnding=="CRLF")bytes.replace("\n","\r\n");
+  const auto next=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+  if(!obj.value("saved").toBool()||obj.value("previous_revision").toString()!=revision||obj.value("revision").toString()!=next||copyDestination.isEmpty()){
+   validated=false;failure="Copy not confirmed. Original binding retained; inspect destination before retry.";emit changed();return;
+  }
+  path=copyDestination;revision=next;initial=pending;saved=pending;verified=pending;validated=true;
+  recoveryMessage.clear();message="New copy saved and verified. Editing the new copy; original preserved.";emit changed();return;
  }
  if(!obj.value("document").isObject()){failure="Invalid preview response.";validated=false;emit changed();return;}
  if(operation=="editor-open"){

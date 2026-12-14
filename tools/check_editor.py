@@ -19,7 +19,8 @@ with tempfile.TemporaryDirectory(prefix="gmd-editor-") as t:
     for bad in [b"invalid header",original.replace(b"\n",b"\r\n"),original+b"\xe2\x80\xa8",original+b"x"*262144]:
         run("editor-preview",src,revision,data=bad,ok=False)
     out=root/"copy.gmd"
-    assert json.loads(run("editor-save-as",src,revision,out,data=candidate))["saved"]
+    reply=json.loads(run("editor-save-as",src,revision,out,data=candidate))
+    assert reply["saved"] and reply["previous_revision"]==revision and reply["revision"]==hashlib.sha256(out.read_bytes()).hexdigest()
     assert out.read_bytes()==candidate and src.read_bytes()==original and out.stat().st_mode&0o077==0
     run("editor-save-as",src,revision,out,data=original,ok=False)
     run("editor-save-as",src,revision,src,data=candidate,ok=False)

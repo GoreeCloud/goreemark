@@ -696,8 +696,7 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
             } else if op == "editor-replace-local" {
                 editor_io::replace_local(path, revision, &candidate, Path::new(&args[3]))?
             } else {
-                editor_io::save_as(path, revision, &candidate, Path::new(&args[3]))?;
-                serde_json::json!({"version":1,"saved":true})
+                editor_io::save_as(path, revision, &candidate, Path::new(&args[3]))?
             }
         }
     };

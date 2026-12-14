@@ -89,6 +89,7 @@ Item{
    editorController.saveAs(copyPath)
    tryVerify(()=>!editorController.busy&&editorController.status.includes("saved"),10000)
    verify(!editorController.dirty)
+   compare(editorController.documentPath,copyPath)
    window.close();tryVerify(()=>!window.visible)
    editorController.saveAs(copyPath)
    tryVerify(()=>!editorController.busy&&editorController.error.length>0,10000)

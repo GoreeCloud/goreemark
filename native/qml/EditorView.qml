@@ -271,7 +271,8 @@ Pane{
  ColumnLayout{
   anchors.fill:parent
   Label{text:"GoreeMark · source editor";font.pixelSize:24;font.bold:true;Layout.fillWidth:true}
-  Label{text:"Local draft. Save copy preserves the original. Experimental replacement is separate and requires explicit confirmation. Plain recovery copies are unencrypted. Choose encrypted recovery for confidential drafts.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+  Label{visible:controller.openedSource;text:"Editing: "+controller.documentPath;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;textFormat:Text.PlainText}
+  Label{text:"Local draft. Save copy preserves the original and continues editing the new copy. Experimental replacement is separate and requires explicit confirmation. Plain recovery copies are unencrypted. Choose encrypted recovery for confidential drafts.";wrapMode:Text.Wrap;Layout.fillWidth:true}
   RowLayout{
    Button{text:"Undo";objectName:"undo";enabled:source.canUndo&&!controller.busy;onClicked:source.undo()}
    Button{text:"Redo";objectName:"redo";enabled:source.canRedo&&!controller.busy;onClicked:source.redo()}
