@@ -114,3 +114,6 @@ Read-only explicit source, backup and optional staging-file classification again
 
 ## dev.28 persistent save intent receipts
 Explicit private canonical intent receipt published before backup and replacement, retaining expected byte digests and selected filenames; read-only receipt inspection and five controlled process-interruption cases. No completion, provenance or power-loss claim. See EDITOR.md.
+
+## dev.29 receipt-bound stage recovery
+Explicit private new-copy recovery from selected receipt, original or backup, and candidate stage; exact digests, document admission, no overwrite or cleanup. See EDITOR.md.

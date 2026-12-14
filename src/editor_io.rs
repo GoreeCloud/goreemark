@@ -841,11 +841,21 @@ pub fn read_transaction_receipt(path: &Path) -> Result<Value, String> {
     directory
         .try_lock()
         .map_err(|_| "directory busy; no receipt read")?;
-    let m = fs::symlink_metadata(path).map_err(|_| "cannot inspect receipt")?;
-    if !m.is_file() || m.nlink() != 1 || m.mode() & 0o7777 != 0o600 || m.uid() != dm.uid() {
-        return Err("require private regular receipt".into());
+    let value = receipt_locked(path, dm.uid())?;
+    Ok(
+        json!({"version":1,"intent":value,"completion_verified":false,"provenance_verified":false,"durability_verified":false}),
+    )
+}
+fn private_bytes(path: &Path, owner: u32, limit: usize) -> Result<Vec<u8>, String> {
+    use std::os::unix::fs::MetadataExt;
+    let m = fs::symlink_metadata(path).map_err(|_| "cannot inspect selected private file")?;
+    if !m.is_file() || m.nlink() != 1 || m.mode() & 0o7777 != 0o600 || m.uid() != owner {
+        return Err("require private singly linked regular file".into());
     }
-    let raw = read_limit(path, MAX_RECEIPT)?;
+    read_limit(path, limit)
+}
+fn receipt_locked(path: &Path, owner: u32) -> Result<Value, String> {
+    let raw = private_bytes(path, owner, MAX_RECEIPT)?;
     let value: Value = serde_json::from_slice(&raw).map_err(|_| "invalid receipt")?;
     let field = |k: &str| value[k].as_str().ok_or("invalid receipt field");
     if receipt_bytes(
@@ -858,8 +868,77 @@ pub fn read_transaction_receipt(path: &Path) -> Result<Value, String> {
     {
         return Err("noncanonical or inconsistent receipt".into());
     }
+    Ok(value)
+}
+/// Export an explicitly selected candidate from an interrupted save. Neither
+/// the receipt nor matching digests confer authority to replace a document.
+pub fn recover_stage_copy(
+    receipt: &Path,
+    expected_receipt: &str,
+    basis: &Path,
+    stage: &Path,
+    dest: &Path,
+) -> Result<Value, String> {
+    use std::os::unix::fs::MetadataExt;
+    let parent = receipt.parent().ok_or("missing receipt directory")?;
+    if !parent.is_absolute()
+        || fs::canonicalize(parent).ok().as_deref() != Some(parent)
+        || receipt.extension().and_then(|x| x.to_str()) != Some("gmdtxn")
+        || [basis, stage, dest]
+            .iter()
+            .any(|p| p.parent() != Some(parent))
+        || dest.extension().and_then(|x| x.to_str()) != Some("gmd")
+        || !revision_valid(expected_receipt)
+    {
+        return Err("require explicit same-directory private receipt, basis, stage and new .gmd destination".into());
+    }
+    let dir = File::open(parent).map_err(|_| "cannot open private directory")?;
+    let dm = dir
+        .metadata()
+        .map_err(|_| "cannot inspect private directory")?;
+    if !dm.is_dir() || dm.mode() & 0o7777 != 0o700 {
+        return Err("require mode-0700 private directory".into());
+    }
+    dir.try_lock().map_err(|_| "directory busy; no recovery")?;
+    let intent = receipt_locked(receipt, dm.uid())?;
+    if intent["record_sha256"].as_str() != Some(expected_receipt)
+        || intent["stage"].as_str() != Some(receipt_name(stage)?)
+        || (intent["source"].as_str() != Some(receipt_name(basis)?)
+            && intent["backup"].as_str() != Some(receipt_name(basis)?))
+        || [&intent["source"], &intent["backup"]]
+            .iter()
+            .any(|v| v.as_str() == dest.file_name().and_then(|n| n.to_str()))
+    {
+        return Err("receipt selection or destination conflict".into());
+    }
+    let before = intent["before"]
+        .as_str()
+        .ok_or("missing original revision")?;
+    let after = intent["after"]
+        .as_str()
+        .ok_or("missing candidate revision")?;
+    let original = private_bytes(basis, dm.uid(), MAX_SOURCE)?;
+    let candidate = private_bytes(stage, dm.uid(), MAX_SOURCE)?;
+    if editor::revision(&original) != before || editor::revision(&candidate) != after {
+        return Err("selected basis or stage revision conflict".into());
+    }
+    let (lf, _) = normalized(&candidate)?;
+    if prepare_gui(&original, before, lf.as_bytes())?.as_bytes() != candidate {
+        return Err(
+            "candidate does not preserve original document profile and newline convention".into(),
+        );
+    }
+    publish(dest, &candidate, MAX_SOURCE, || {
+        if receipt_locked(receipt, dm.uid())? != intent
+            || private_bytes(basis, dm.uid(), MAX_SOURCE)? != original
+            || private_bytes(stage, dm.uid(), MAX_SOURCE)? != candidate
+        {
+            return Err("receipt or selected input changed; no publication".into());
+        }
+        Ok(())
+    })?;
     Ok(
-        json!({"version":1,"intent":value,"completion_verified":false,"provenance_verified":false,"durability_verified":false}),
+        json!({"version":1,"recovered":true,"revision":after,"receipt_record_sha256":expected_receipt,"provenance_verified":false,"transaction_completion_verified":false}),
     )
 }
 pub fn replace_local_with_receipt(
@@ -1044,6 +1123,16 @@ mod transaction_tests {
                 assert_eq!(info["intent"]["before"], editor::revision(BEFORE));
                 assert_eq!(info["intent"]["after"], editor::revision(AFTER));
                 assert_eq!(info["completion_verified"], false);
+            }
+            if matches!(point, "after_receipt" | "before_replace") {
+                let intent = read_transaction_receipt(&receipt).unwrap();
+                let record = intent["intent"]["record_sha256"].as_str().unwrap();
+                let copy = fixture.0.join("recovered.gmd");
+                recover_stage_copy(&receipt, record, &source, staged.as_deref().unwrap(), &copy)
+                    .unwrap();
+                assert_eq!(fs::read(&copy).unwrap(), AFTER);
+                assert_eq!(fs::read(&source).unwrap(), BEFORE);
+                assert_eq!(fs::read(staged.as_ref().unwrap()).unwrap(), AFTER);
             }
             let directory = File::open(&fixture.0).unwrap();
             directory
