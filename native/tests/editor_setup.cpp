@@ -11,6 +11,8 @@ public slots:
   auto *c=new EditorController(engine);
   engine->rootContext()->setContextProperty("editorController",c);
   engine->rootContext()->setContextProperty("copyPath",qEnvironmentVariable("GMD_COPY"));
+  engine->rootContext()->setContextProperty("recoveryPath",qEnvironmentVariable("GMD_RECOVERY"));
+  engine->rootContext()->setContextProperty("wrongRecoveryPath",qEnvironmentVariable("GMD_WRONG_RECOVERY"));
   c->start(qEnvironmentVariable("GMD_ENGINE"),qEnvironmentVariable("GMD_DOCUMENT"));
  }
 };

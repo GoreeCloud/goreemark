@@ -3,18 +3,18 @@ import QtTest
 import "../qml"
 Item{
  width:1100;height:780
- EditorView{id:view;anchors.fill:parent;controller:editorController}
+ id:view
+ Component{id:editorWindow;EditorMain{controller:editorController}}
  TestCase{
   name:"NativeEditor";when:windowShown
   function waitValid(){tryVerify(()=>editorController.valid,10000)}
   function test_edit(){
    failOnWarning(/.*/);waitValid()
-   let source=findChild(view,"source")
+   let window=createTemporaryObject(editorWindow,view)
+   verify(window!==null);wait(100)
+   let source=findChild(window,"source")
    compare(source.text,editorController.source)
-   source.forceActiveFocus()
-   keyClick(Qt.Key_End,Qt.ControlModifier)
-   keyClick(Qt.Key_Return)
-   keyClick(Qt.Key_X)
+   source.insert(source.length,"\nx")
    waitValid()
    verify(source.text.endsWith("x"))
    let changed=source.text
@@ -23,11 +23,35 @@ Item{
    source.insert(0,"invalid ")
    tryVerify(()=>!editorController.busy&&editorController.error.length>0,10000)
    verify(!editorController.valid)
+   verify(editorController.dirty)
+   let invalid=source.text
+   editorController.checkpoint(recoveryPath)
+   tryVerify(()=>!editorController.busy&&editorController.recoveryNotice.includes("Recovery copy verified"),10000)
+   verify(editorController.dirty)
    source.undo();waitValid();compare(source.text,changed)
+   editorController.restore(recoveryPath)
+   tryCompare(source,"text",invalid,10000)
+   tryVerify(()=>!editorController.busy&&editorController.error.length>0,10000)
+   verify(!editorController.valid)
+   editorController.restore(wrongRecoveryPath)
+   tryVerify(()=>!editorController.busy&&editorController.error.includes("different source revision"),10000)
+   compare(source.text,invalid)
+   source.text=changed;waitValid()
+   window.close();tryVerify(()=>findChild(window,"closePrompt").visible)
+   verify(window.visible)
+   findChild(window,"closePrompt").close()
    editorController.saveAs(copyPath)
    tryVerify(()=>!editorController.busy&&editorController.status.includes("saved"),10000)
+   verify(!editorController.dirty)
+   window.close();tryVerify(()=>!window.visible)
    editorController.saveAs(copyPath)
    tryVerify(()=>!editorController.busy&&editorController.error.length>0,10000)
+   window.show();wait(100)
+   source.insert(source.length," more");waitValid()
+   verify(editorController.dirty)
+   window.close();tryVerify(()=>findChild(window,"closePrompt").visible)
+   findChild(window,"discardDraft").clicked()
+   tryVerify(()=>!window.visible)
   }
  }
 }

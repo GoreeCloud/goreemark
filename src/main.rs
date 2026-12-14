@@ -540,31 +540,47 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
         "editor-open" => 2,
         "editor-preview" => 3,
         "editor-save-as" => 4,
+        "editor-checkpoint" => 3,
+        "editor-recover" => 2,
         _ => return Err("unknown editor operation".into()),
     };
     if args.len() != expected {
         return Err("invalid editor arguments".into());
     }
     let path = Path::new(&args[1]);
-    let original = editor_io::read(path)?;
-    let reply = if op == "editor-open" {
-        editor_io::open(&original)?
-    } else {
-        let revision = args[2].to_str().ok_or("invalid revision")?;
-        let mut candidate = Vec::new();
+    let reply = if op == "editor-recover" {
+        editor_io::recover(path)?
+    } else if op == "editor-checkpoint" {
+        let rev = args[1].to_str().ok_or("invalid revision")?;
+        let mut draft = Vec::new();
         io::stdin()
             .lock()
             .take((MAX_SOURCE + 1) as u64)
-            .read_to_end(&mut candidate)
+            .read_to_end(&mut draft)
             .map_err(|_| "cannot read draft")?;
-        if candidate.len() > MAX_SOURCE {
-            return Err("draft exceeds limit".into());
-        }
-        if op == "editor-preview" {
-            editor_io::validate(&original, revision, &candidate)?
+        editor_io::checkpoint(rev, &draft, Path::new(&args[2]))?;
+        serde_json::json!({"version":1,"saved":true})
+    } else {
+        let original = editor_io::read(path)?;
+        if op == "editor-open" {
+            editor_io::open(&original)?
         } else {
-            editor_io::save_as(path, revision, &candidate, Path::new(&args[3]))?;
-            serde_json::json!({"version":1,"saved":true})
+            let revision = args[2].to_str().ok_or("invalid revision")?;
+            let mut candidate = Vec::new();
+            io::stdin()
+                .lock()
+                .take((MAX_SOURCE + 1) as u64)
+                .read_to_end(&mut candidate)
+                .map_err(|_| "cannot read draft")?;
+            if candidate.len() > MAX_SOURCE {
+                return Err("draft exceeds limit".into());
+            }
+            if op == "editor-preview" {
+                editor_io::validate(&original, revision, &candidate)?
+            } else {
+                editor_io::save_as(path, revision, &candidate, Path::new(&args[3]))?;
+                serde_json::json!({"version":1,"saved":true})
+            }
         }
     };
     let data = serde_json::to_vec(&reply).map_err(|_| "cannot encode editor response")?;
@@ -579,11 +595,16 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     #[cfg(target_os = "linux")]
-    if args
-        .first()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| matches!(s, "editor-open" | "editor-preview" | "editor-save-as"))
-    {
+    if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
+        matches!(
+            s,
+            "editor-open"
+                | "editor-preview"
+                | "editor-save-as"
+                | "editor-checkpoint"
+                | "editor-recover"
+        )
+    }) {
         return editor_command(&args);
     }
     if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
@@ -637,7 +658,7 @@ fn run() -> Result<(), String> {
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)\ngoreemark viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY\nviewer-decrypt-host FILE IDENTITY | viewer-decrypt-auth-host FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark import-markdown|export-markdown|edit-revision FILE\ngoreemark edit-candidate ORIGINAL EXPECTED_SHA256 CANDIDATE\ngoreemark preview-source|preview-package FILE");
         #[cfg(target_os = "linux")]
-        println!("goreemark editor-open ABSOLUTE_FILE\ngoreemark editor-preview ABSOLUTE_FILE EXPECTED_SHA256 (draft via stdin)\ngoreemark editor-save-as ABSOLUTE_FILE EXPECTED_SHA256 NEW_ABSOLUTE_GMD (draft via stdin)");
+        println!("goreemark editor-open ABSOLUTE_FILE\ngoreemark editor-preview ABSOLUTE_FILE EXPECTED_SHA256 (draft via stdin)\ngoreemark editor-save-as ABSOLUTE_FILE EXPECTED_SHA256 NEW_ABSOLUTE_GMD (draft via stdin)\ngoreemark editor-checkpoint EXPECTED_SHA256 NEW_ABSOLUTE_RECOVERY (draft via stdin)\ngoreemark editor-recover ABSOLUTE_RECOVERY");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {
