@@ -115,3 +115,6 @@ Save copy explicitly switches the editor to the verified new path and exact revi
 
 ## dev.33 persistent revision catalogs
 Explicit immutable private .gmdcat manifest of up to 32 selected plaintext revision records, separate metadata inspection and exact record verification. No automatic discovery, encrypted catalog or authenticated ancestry claim. See EDITOR.md.
+
+## dev.34 native revision catalog management
+Explicit native plaintext catalog creation, metadata display, separate listed-record verification and close-state clearing. See EDITOR.md. No automatic discovery, record mutation or authenticated ancestry.

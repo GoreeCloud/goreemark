@@ -26,6 +26,7 @@ public slots:
   for(const auto &name:{"GMD_PRIVATE_LEFT","GMD_PRIVATE_RIGHT","GMD_PRIVATE_SNAPSHOT","GMD_PRIVATE_EXPORT","GMD_OTHER_IDENTITY"})engine->rootContext()->setContextProperty(QString::fromLatin1(name),qEnvironmentVariable(name));
   for(const auto &name:{"GMD_TXN_RECEIPT","GMD_TXN_BAD","GMD_TXN_COPY","GMD_TXN_STAGE","GMD_TXN_POST"})engine->rootContext()->setContextProperty(QString::fromLatin1(name),qEnvironmentVariable(name));
   for(const auto &name:{"GMD_SAVE_BACKUP","GMD_SAVE_RECEIPT","GMD_SAVE_BACKUP2","GMD_SAVE_RECEIPT2","GMD_SAVE_LOST_REPLY","GMD_COPY_FAILURE"})engine->rootContext()->setContextProperty(QString::fromLatin1(name),qEnvironmentVariable(name));
+  for(const auto &name:{"GMD_CAT_LEFT","GMD_CAT_RIGHT","GMD_CAT_NEW","GMD_CAT_MISSING","GMD_CAT_BAD"})engine->rootContext()->setContextProperty(QString::fromLatin1(name),qEnvironmentVariable(name));
   c->start(qEnvironmentVariable("GMD_ENGINE"),qEnvironmentVariable("GMD_DOCUMENT"));
  }
 };
