@@ -15,13 +15,42 @@ fn push(blocks: &mut Vec<Json>, block: Json) -> Result<(), Error> {
     blocks.push(block);
     Ok(())
 }
-fn flush(blocks: &mut Vec<Json>, text: &mut String, kind: &str) -> Result<(), Error> {
-    if !text.trim().is_empty() {
-        push(blocks, json!({"kind":kind,"text":std::mem::take(text)}))?;
-    } else {
-        text.clear();
+const MAX_RUNS: usize = 8192;
+#[derive(Default)]
+struct Inline {
+    text: String,
+    runs: Vec<Json>,
+    bold: usize,
+    italic: usize,
+    strike: usize,
+    count: usize,
+}
+impl Inline {
+    fn append(&mut self, text: &str, code: bool) -> Result<(), Error> {
+        if text.is_empty() {
+            return Ok(());
+        }
+        self.count += 1;
+        if self.count > MAX_RUNS {
+            return Err(Error::OutputLimit);
+        }
+        self.text.push_str(text);
+        self.runs.push(json!({"text":text,"bold":self.bold>0,"italic":self.italic>0,"strike":self.strike>0,"code":code}));
+        Ok(())
     }
-    Ok(())
+    fn flush(&mut self, blocks: &mut Vec<Json>, kind: &str) -> Result<(), Error> {
+        if !self.text.trim().is_empty() {
+            let runs = std::mem::take(&mut self.runs);
+            push(
+                blocks,
+                json!({"kind":kind,"text":std::mem::take(&mut self.text),"runs":runs}),
+            )?;
+        } else {
+            self.text.clear();
+            self.runs.clear();
+        }
+        Ok(())
+    }
 }
 fn visual(v: &Visual, form: &mut usize) -> Json {
     match v {
@@ -64,7 +93,7 @@ pub fn model(doc: &Document<'_>, package: Option<&Package>) -> Result<Json, Erro
         return Err(Error::InvalidStructure);
     }
     let mut blocks = Vec::new();
-    let mut text = String::new();
+    let mut inline = Inline::default();
     let mut kind = "text";
     let mut form = 0;
     let mut skip = false;
@@ -79,7 +108,7 @@ pub fn model(doc: &Document<'_>, package: Option<&Package>) -> Result<Json, Erro
         }
         if matches!(event, Event::Start(Tag::CodeBlock(_))) {
             if let Some(b) = doc.components().iter().find(|b| b.span.start == start) {
-                flush(&mut blocks, &mut text, kind)?;
+                inline.flush(&mut blocks, kind)?;
                 kind = "text";
                 let value = if let Some(v) = doc.visuals().iter().find(|v| v.span.start == start) {
                     let mut value = visual(&v.value, &mut form);
@@ -121,52 +150,54 @@ pub fn model(doc: &Document<'_>, package: Option<&Package>) -> Result<Json, Erro
         }
         match event {
             Event::Start(Tag::Heading { .. }) => {
-                flush(&mut blocks, &mut text, kind)?;
+                inline.flush(&mut blocks, kind)?;
                 kind = "heading";
             }
             Event::Start(Tag::CodeBlock(_)) => {
-                flush(&mut blocks, &mut text, kind)?;
+                inline.flush(&mut blocks, kind)?;
                 kind = "code";
             }
             Event::Start(Tag::Item) => {
-                flush(&mut blocks, &mut text, kind)?;
+                inline.flush(&mut blocks, kind)?;
                 kind = "text";
-                text.push_str("• ");
+                inline.append("• ", false)?;
             }
-            Event::Start(Tag::Image { .. }) => text.push_str("[Image: "),
-            Event::End(TagEnd::Image) => text.push(']'),
+            Event::Start(Tag::Strong) => inline.bold += 1,
+            Event::End(TagEnd::Strong) => inline.bold = inline.bold.saturating_sub(1),
+            Event::Start(Tag::Emphasis) => inline.italic += 1,
+            Event::End(TagEnd::Emphasis) => inline.italic = inline.italic.saturating_sub(1),
+            Event::Start(Tag::Strikethrough) => inline.strike += 1,
+            Event::End(TagEnd::Strikethrough) => inline.strike = inline.strike.saturating_sub(1),
+            Event::Start(Tag::Image { .. }) => inline.append("[Image: ", false)?,
+            Event::End(TagEnd::Image) => inline.append("]", false)?,
+            Event::Code(s) => inline.append(&s, true)?,
             Event::Text(s)
-            | Event::Code(s)
             | Event::InlineMath(s)
             | Event::DisplayMath(s)
             | Event::Html(s)
-            | Event::InlineHtml(s) => text.push_str(&s),
-            Event::TaskListMarker(b) => text.push_str(if b { "[x] " } else { "[ ] " }),
-            Event::FootnoteReference(s) => {
-                text.push('[');
-                text.push_str(&s);
-                text.push(']');
-            }
-            Event::SoftBreak | Event::HardBreak => text.push('\n'),
+            | Event::InlineHtml(s) => inline.append(&s, false)?,
+            Event::TaskListMarker(b) => inline.append(if b { "[x] " } else { "[ ] " }, false)?,
+            Event::FootnoteReference(s) => inline.append(&format!("[{s}]"), false)?,
+            Event::SoftBreak | Event::HardBreak => inline.append("\n", false)?,
             Event::Rule => {
-                flush(&mut blocks, &mut text, kind)?;
+                inline.flush(&mut blocks, kind)?;
                 push(&mut blocks, json!({"kind":"rule"}))?;
             }
-            Event::End(TagEnd::TableCell) => text.push_str(" | "),
+            Event::End(TagEnd::TableCell) => inline.append(" | ", false)?,
             Event::End(TagEnd::TableRow | TagEnd::TableHead) => {
-                flush(&mut blocks, &mut text, kind)?;
+                inline.flush(&mut blocks, kind)?;
                 kind = "text";
             }
             Event::End(
                 TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock | TagEnd::Item,
             ) => {
-                flush(&mut blocks, &mut text, kind)?;
+                inline.flush(&mut blocks, kind)?;
                 kind = "text";
             }
             _ => {}
         }
     }
-    flush(&mut blocks, &mut text, kind)?;
+    inline.flush(&mut blocks, kind)?;
     let result = json!({"blocks":blocks,"form_count":form,"profile":format!("{:?}",doc.profile())});
     if serde_json::to_vec(&result)
         .map_err(|_| Error::OutputLimit)?

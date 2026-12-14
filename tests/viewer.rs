@@ -86,3 +86,35 @@ fn block_limit() {
     let d = Document::parse(s.as_bytes()).unwrap();
     assert!(model(&d, None).is_err());
 }
+
+#[test]
+fn inline_runs_preserve_nested_styles_and_literal_markup() {
+    let src = b"<!-- goreemark:0.1 -->\n**bold *both*** ~~strike~~ `code` &lt;img src=x&gt; [label](https://example.invalid)\n";
+    let d = Document::parse(src).unwrap();
+    let m = model(&d, None).unwrap();
+    let b = &m["blocks"][0];
+    let runs = b["runs"].as_array().unwrap();
+    assert!(runs
+        .iter()
+        .any(|r| r["text"] == "both" && r["bold"] == true && r["italic"] == true));
+    assert!(runs
+        .iter()
+        .any(|r| r["text"] == "strike" && r["strike"] == true));
+    assert!(runs
+        .iter()
+        .any(|r| r["text"] == "code" && r["code"] == true));
+    assert!(b["text"].as_str().unwrap().contains("<img src=x>"));
+    assert!(!m.to_string().contains("https://example.invalid"));
+    assert_eq!(
+        runs.iter()
+            .map(|r| r["text"].as_str().unwrap())
+            .collect::<String>(),
+        b["text"].as_str().unwrap()
+    );
+}
+#[test]
+fn inline_run_limit_is_bounded() {
+    let source = "**a** ".repeat(4200);
+    let d = Document::parse(source.as_bytes()).unwrap();
+    assert!(model(&d, None).is_err());
+}

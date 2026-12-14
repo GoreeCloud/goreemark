@@ -1,6 +1,6 @@
 <!-- goreemark:0.1 -->
 # Family learning
-Text with [a label](https://example.invalid) and **emphasis**.
+Text with [a label](https://example.invalid) and **bold**, *italic*, ~~strike~~, `code` and &lt;img src=x&gt;.
 
 ```gmd:table
 title: Study

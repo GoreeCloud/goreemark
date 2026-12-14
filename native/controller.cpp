@@ -32,6 +32,15 @@ void Controller::launch(const QString &engine,const QStringList &args){
  if(!executable.isAbsolute()||!executable.isFile()||!executable.isExecutable()||!source.isAbsolute()||!source.isFile()||source.isSymLink()){
   fail(QStringLiteral("Choose an absolute trusted engine and regular document path."));return;
  }
+ if(m_viewer){
+  const auto mode=args[0];
+  const int expected=mode=="viewer-decrypt-auth-host"?5:mode=="viewer-auth-host"?4:mode=="viewer-decrypt-host"?3:(mode=="viewer-host"||mode=="viewer-package-host")?2:0;
+  if(args.size()!=expected){fail(QStringLiteral("Invalid viewer mode or arguments."));return;}
+  for(qsizetype i=2;i<args.size();++i){
+   QFileInfo f(args[i]);
+   if(!f.isAbsolute()||!f.isFile()||f.isSymLink()){fail(QStringLiteral("Choose absolute trusted regular key/signature paths."));return;}
+  }
+ }
  m_busy=true;emit changed();
  QProcessEnvironment environment;
  environment.insert(QStringLiteral("LANG"),QStringLiteral("C.UTF-8"));

@@ -229,8 +229,31 @@ fn authenticated_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     }
     .map_err(|_| "output failed".into())
 }
-fn confidential_command(args: &[std::ffi::OsString]) -> Result<(), String> {
+fn decrypt_file(
+    ciphertext_path: &Path,
+    identity_path: &Path,
+) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
     use goreemark::confidential::{self, Identity};
+    use zeroize::Zeroizing;
+    let path = identity_path;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::symlink_metadata(path).map_err(|_| "cannot inspect identity file")?;
+        if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
+            return Err(
+                "identity must be a private regular file (no group/other permissions)".into(),
+            );
+        }
+    }
+    let secret = Zeroizing::new(read_bounded(path, confidential::MAX_IDENTITY_FILE)?);
+    let identity = Identity::parse(&secret).map_err(|e| e.to_string())?;
+    drop(secret);
+    let ciphertext = read_bounded(ciphertext_path, confidential::MAX_CIPHERTEXT)?;
+    confidential::decrypt(&ciphertext, &identity).map_err(|e| e.to_string())
+}
+fn confidential_command(args: &[std::ffi::OsString]) -> Result<(), String> {
+    use goreemark::confidential;
     use zeroize::Zeroizing;
     let command = args[0].to_str().ok_or("invalid command")?;
     let mut out = io::stdout().lock();
@@ -256,22 +279,7 @@ fn confidential_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     if args.len() != expected {
         return Err("usage: goreemark package-decrypt|package-decrypt-render FILE IDENTITY; package-decrypt-get FILE IDENTITY ENTRY; package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY".into());
     }
-    let path = Path::new(&args[2]);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let meta = std::fs::symlink_metadata(path).map_err(|_| "cannot inspect identity file")?;
-        if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
-            return Err(
-                "identity must be a private regular file (no group/other permissions)".into(),
-            );
-        }
-    }
-    let secret = Zeroizing::new(read_bounded(path, confidential::MAX_IDENTITY_FILE)?);
-    let identity = Identity::parse(&secret).map_err(|e| e.to_string())?;
-    drop(secret);
-    let ciphertext = read_bounded(Path::new(&args[1]), confidential::MAX_CIPHERTEXT)?;
-    let plaintext = confidential::decrypt(&ciphertext, &identity).map_err(|e| e.to_string())?;
+    let plaintext = decrypt_file(Path::new(&args[1]), Path::new(&args[2]))?;
     match command {
         "package-decrypt" => out.write_all(&plaintext),
         "package-decrypt-auth-render" => {
@@ -374,36 +382,62 @@ fn viewer_command(args: &[std::ffi::OsString]) -> Result<(), String> {
         .first()
         .and_then(|x| x.to_str())
         .ok_or("invalid viewer mode")?;
-    if args.len() != if mode == "viewer-auth-host" { 4 } else { 2 } {
-        return Err("usage: viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY".into());
+    let expected = match mode {
+        "viewer-host" | "viewer-package-host" => 2,
+        "viewer-auth-host" => 4,
+        "viewer-decrypt-host" => 3,
+        "viewer-decrypt-auth-host" => 5,
+        _ => return Err("invalid viewer mode".into()),
+    };
+    if args.len() != expected {
+        return Err("invalid viewer arguments; see --help".into());
     }
-    let bytes = read_bounded(
-        Path::new(&args[1]),
-        if mode == "viewer-host" {
-            MAX_SOURCE
-        } else {
-            package::MAX_ARCHIVE
-        },
-    )?;
+    let encrypted = matches!(mode, "viewer-decrypt-host" | "viewer-decrypt-auth-host");
+    let bytes = if encrypted {
+        decrypt_file(Path::new(&args[1]), Path::new(&args[2]))?
+    } else {
+        zeroize::Zeroizing::new(read_bounded(
+            Path::new(&args[1]),
+            if mode == "viewer-host" {
+                MAX_SOURCE
+            } else {
+                package::MAX_ARCHIVE
+            },
+        )?)
+    };
     let unsigned;
     let signed;
     let (package, trust) = match mode {
         "viewer-host" => (None, "Local source (not authenticated)".to_owned()),
-        "viewer-package-host" => {
+        "viewer-package-host" | "viewer-decrypt-host" => {
             unsigned = Package::open(&bytes).map_err(|e| e.to_string())?;
             (
                 Some(&unsigned),
-                "Package integrity only (not authenticated)".to_owned(),
+                if encrypted {
+                    "Decrypted package (sender not authenticated)"
+                } else {
+                    "Package integrity only (not authenticated)"
+                }
+                .to_owned(),
             )
         }
-        "viewer-auth-host" => {
-            let sig = read_bounded(Path::new(&args[2]), MAX_SIGNATURE)?;
-            let public = read_bounded(Path::new(&args[3]), MAX_PUBLIC_KEY)?;
+        "viewer-auth-host" | "viewer-decrypt-auth-host" => {
+            let offset = usize::from(encrypted);
+            let sig = read_bounded(Path::new(&args[2 + offset]), MAX_SIGNATURE)?;
+            let public = read_bounded(Path::new(&args[3 + offset]), MAX_PUBLIC_KEY)?;
             let key = TrustedKey::parse(&public).map_err(|e| e.to_string())?;
             signed = AuthenticatedPackage::open(&bytes, &sig, &key).map_err(|e| e.to_string())?;
             (
                 Some(signed.package()),
-                format!("Authenticated signer {}", signed.signer_fingerprint()),
+                format!(
+                    "{}Authenticated signer {}",
+                    if encrypted {
+                        "Decrypted package · "
+                    } else {
+                        ""
+                    },
+                    signed.signer_fingerprint()
+                ),
             )
         }
         _ => return Err("invalid viewer mode".into()),
@@ -450,7 +484,11 @@ fn run() -> Result<(), String> {
     if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
         matches!(
             s,
-            "viewer-host" | "viewer-package-host" | "viewer-auth-host"
+            "viewer-host"
+                | "viewer-package-host"
+                | "viewer-auth-host"
+                | "viewer-decrypt-host"
+                | "viewer-decrypt-auth-host"
         )
     }) {
         return viewer_command(&args);
@@ -479,7 +517,7 @@ fn run() -> Result<(), String> {
         return authenticated_command(&args);
     }
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)\ngoreemark viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY");
+        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)\ngoreemark viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY\nviewer-decrypt-host FILE IDENTITY | viewer-decrypt-auth-host FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {

@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.13 |
+| Internal document revision | rev.14 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-14T11:30:28+00:00 |
+| Last edited | 2026-12-14T11:36:30+00:00 |
 
 
 **Development candidate:** versioned opt-in profile, CommonMark parsing, GFM-style table/strike/task subset, fixed callouts and native details, exact source readback, component byte spans, bounded inert HTML, and validate/inspect/render/source CLI. Not merged or released.
@@ -49,3 +49,6 @@ Versioned bounded JSON-lines form-host bridge and a native Qt Quick 6.12.0 Linux
 
 ## Native structured viewer (dev.12)
 Bounded source-order typed presentation, plain source and verified GMDX with explicit signed mode, normalized embedded PNG, native visual components and independent form navigation. See VIEWER.md for scope, trust, protocol and test limitations. Rich inline rendering, encrypted graphical opening and full viewer/editor qualification remain open.
+
+## Native viewer fidelity and encrypted opening (dev.13)
+Typed inline runs support bold, italic, strike-through and inline code, with escaped fixed native markup. Explicit encrypted and signed-encrypted native opening reuse bounded age and SSHSIG admission; no plaintext file created by the viewer, no unsigned fallback in authenticated mode. See docs/VIEWER.md. Full editor, broader fidelity, platform key lifecycle, MIPS and release qualification remain open.

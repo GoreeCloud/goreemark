@@ -15,7 +15,8 @@ public slots:
   if(mode.isEmpty())c->start(qEnvironmentVariable("GMD_ENGINE"),qEnvironmentVariable("GMD_DOCUMENT"),QStringLiteral("1"));
   else {
    QStringList args{mode,qEnvironmentVariable("GMD_DOCUMENT")};
-   if(mode=="viewer-auth-host")args<<qEnvironmentVariable("GMD_SIGNATURE")<<qEnvironmentVariable("GMD_PUBLIC_KEY");
+   if(mode=="viewer-decrypt-host"||mode=="viewer-decrypt-auth-host")args<<qEnvironmentVariable("GMD_IDENTITY");
+   if(mode=="viewer-auth-host"||mode=="viewer-decrypt-auth-host")args<<qEnvironmentVariable("GMD_SIGNATURE")<<qEnvironmentVariable("GMD_PUBLIC_KEY");
    c->startViewer(qEnvironmentVariable("GMD_ENGINE"),args);
   }
  }
