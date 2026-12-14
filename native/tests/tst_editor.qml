@@ -36,6 +36,38 @@ Item{
    editorController.restore(wrongRecoveryPath)
    tryVerify(()=>!editorController.busy&&editorController.error.includes("different source revision"),10000)
    compare(source.text,invalid)
+   if(GMD_ENCRYPTED_RECOVERY!==""){
+    editorController.checkpointEncrypted(GMD_ENCRYPTED_RECOVERY,"bad")
+    verify(editorController.error.includes("Invalid"))
+    let copyDialog=findChild(window,"encryptedCopyDialog")
+    copyDialog.chosen="file://"+GMD_ENCRYPTED_RECOVERY
+    copyDialog.open();tryVerify(()=>copyDialog.visible)
+    findChild(copyDialog,"recoveryRecipients").text=GMD_RECIPIENT
+    verify(findChild(copyDialog,"confirmEncryptedCopy").enabled)
+    findChild(copyDialog,"confirmEncryptedCopy").clicked()
+    tryVerify(()=>!editorController.busy&&editorController.recoveryNotice.includes("Encrypted recovery copy verified"),10000)
+    verify(editorController.dirty)
+    source.text=changed;waitValid()
+    editorController.restoreEncrypted(GMD_ENCRYPTED_RECOVERY,GMD_WRONG_IDENTITY)
+    tryVerify(()=>!editorController.busy&&editorController.error.includes("Recovery rejected"),10000)
+    compare(source.text,changed)
+    verify(editorController.valid)
+    editorController.restoreEncrypted(GMD_BAD_ENCRYPTED,GMD_IDENTITY)
+    tryVerify(()=>!editorController.busy&&editorController.error.includes("Recovery rejected"),10000)
+    compare(source.text,changed)
+    editorController.restoreEncrypted(GMD_WRONG_ENCRYPTED,GMD_IDENTITY)
+    tryVerify(()=>!editorController.busy&&editorController.error.includes("different source revision"),10000)
+    compare(source.text,changed)
+    let restoreDialog=findChild(window,"encryptedRestoreDialog")
+    restoreDialog.chosen="file://"+GMD_ENCRYPTED_RECOVERY
+    restoreDialog.identity="file://"+GMD_IDENTITY
+    restoreDialog.open();tryVerify(()=>restoreDialog.visible)
+    verify(findChild(restoreDialog,"confirmEncryptedRestore").enabled)
+    findChild(restoreDialog,"confirmEncryptedRestore").clicked()
+    tryCompare(source,"text",invalid,10000)
+    tryVerify(()=>!editorController.busy&&editorController.error.length>0,10000)
+    verify(!editorController.valid)
+   }
    source.text=changed;waitValid()
    window.close();tryVerify(()=>findChild(window,"closePrompt").visible)
    verify(window.visible)

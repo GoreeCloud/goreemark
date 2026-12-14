@@ -67,3 +67,6 @@ Native dirty close protection and confirmed recovery restoration; bounded integr
 
 ## dev.17 confidential recovery and newline preservation
 Explicit age-encrypted recovery CLI, ciphertext-only publication and exact recovery validation; uniform LF/CRLF native source editing with original-byte revision and original newline convention preserved. See EDITOR.md. No graphical encrypted recovery, automatic journal, in-place saving or Candidate adoption.
+
+## dev.18 native confidential recovery
+Explicit encrypted recovery dialogs, trusted public recipients and private identity file selection, with revision-bound restoration and no automatic fallback. See EDITOR.md. Automatic checkpoints and full key lifecycle remain outstanding.

@@ -4,6 +4,7 @@
 #include <QTimer>
 #include <QVariantMap>
 #include <QUrl>
+#include <QStringList>
 class EditorController final:public QObject{
  Q_OBJECT
  Q_PROPERTY(QString source READ source NOTIFY opened)
@@ -43,13 +44,17 @@ public:
  Q_INVOKABLE void restoreUrl(const QUrl &url);
  Q_INVOKABLE void checkpoint(const QString &destination);
  Q_INVOKABLE void restore(const QString &recovery);
+ Q_INVOKABLE void checkpointEncrypted(const QString &destination,const QString &recipients);
+ Q_INVOKABLE void restoreEncrypted(const QString &recovery,const QString &identity);
+ Q_INVOKABLE void checkpointEncryptedUrl(const QUrl &destination,const QString &recipients);
+ Q_INVOKABLE void restoreEncryptedUrl(const QUrl &recovery,const QUrl &identity);
  Q_INVOKABLE void selectForm(int){}
 signals:
  void changed();
  void opened();
  void restored(const QString &text);
 private:
- void launch(const QString &op,const QString &destination={});
+ void launch(const QString &op,const QString &destination={},const QStringList &extra={});
  void finish(int code,QProcess::ExitStatus exit);
  void stop(const QString &why);
  QProcess process;
