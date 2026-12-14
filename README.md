@@ -111,3 +111,6 @@ Four actual controlled child-process termination cases on local ext4, exact sour
 
 ## dev.27 interrupted-save inspection
 Read-only explicit source, backup and optional staging-file classification against independently known old/new digests. No automatic recovery, deletion, provenance or durability claim. See EDITOR.md.
+
+## dev.28 persistent save intent receipts
+Explicit private canonical intent receipt published before backup and replacement, retaining expected byte digests and selected filenames; read-only receipt inspection and five controlled process-interruption cases. No completion, provenance or power-loss claim. See EDITOR.md.

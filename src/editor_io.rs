@@ -527,6 +527,15 @@ pub fn replace_local(
     candidate: &[u8],
     backup: &Path,
 ) -> Result<Value, String> {
+    replace_local_inner(original, expected, candidate, backup, None)
+}
+fn replace_local_inner(
+    original: &Path,
+    expected: &str,
+    candidate: &[u8],
+    backup: &Path,
+    receipt: Option<&Path>,
+) -> Result<Value, String> {
     use std::os::unix::fs::MetadataExt;
     if !original.is_absolute()
         || original.extension().and_then(|v| v.to_str()) != Some("gmd")
@@ -550,6 +559,15 @@ pub fn replace_local(
     directory
         .try_lock()
         .map_err(|_| "directory transaction lock unavailable; no replacement")?;
+    if let Some(r) = receipt {
+        if r.parent() != Some(parent)
+            || r.extension().and_then(|v| v.to_str()) != Some("gmdtxn")
+            || fs::symlink_metadata(r).is_ok()
+            || fs::symlink_metadata(backup).is_ok()
+        {
+            return Err("choose new same-directory receipt and backup".into());
+        }
+    }
     let initial = fs::symlink_metadata(original).map_err(|_| "cannot inspect source")?;
     if !initial.is_file()
         || initial.nlink() != 1
@@ -592,6 +610,18 @@ pub fn replace_local(
     if sm.uid() != initial.uid() || sm.gid() != initial.gid() || sm.mode() & 0o7777 != 0o600 {
         return Err("replacement ownership or mode would differ".into());
     }
+    if let Some(r) = receipt {
+        let bytes = receipt_bytes(
+            receipt_name(original)?,
+            receipt_name(backup)?,
+            receipt_name(staged)?,
+            expected,
+            &editor::revision(encoded.as_bytes()),
+        )?;
+        publish(r, &bytes, MAX_RECEIPT, same_source)?;
+        #[cfg(test)]
+        transaction_fault("after_receipt")?;
+    }
     publish(backup, &original_bytes, MAX_SOURCE, same_source)?;
     same_source()?;
     if read(backup)? != original_bytes {
@@ -616,7 +646,7 @@ pub fn replace_local(
         return Err("replacement readback uncertain; backup retained; inspect state".into());
     }
     Ok(
-        json!({"version":1,"saved":true,"previous_revision":expected,"revision":editor::revision(encoded.as_bytes()),"backup_verified":true}),
+        json!({"version":1,"saved":true,"previous_revision":expected,"revision":editor::revision(encoded.as_bytes()),"backup_verified":true,"receipt_published":receipt.is_some()}),
     )
 }
 #[cfg(test)]
@@ -741,6 +771,107 @@ pub fn inspect_interrupted_save(
     )
 }
 
+const MAX_RECEIPT: usize = 4096;
+fn receipt_bytes(
+    source: &str,
+    backup: &str,
+    stage: &str,
+    before: &str,
+    after: &str,
+) -> Result<Vec<u8>, String> {
+    let name = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 255
+            && !s.contains(['/', '\\'])
+            && !s.chars().any(char::is_control)
+    };
+    let valid_stage = stage
+        .strip_prefix(".goreemark-stage-")
+        .and_then(|s| s.split_once('-'))
+        .is_some_and(|(a, b)| {
+            !a.is_empty()
+                && !b.is_empty()
+                && a.bytes().all(|v| v.is_ascii_digit())
+                && b.bytes().all(|v| v.is_ascii_digit())
+        });
+    if !name(source)
+        || !name(backup)
+        || !name(stage)
+        || !source.ends_with(".gmd")
+        || !backup.ends_with(".gmd")
+        || source == backup
+        || !valid_stage
+        || !revision_valid(before)
+        || !revision_valid(after)
+        || before == after
+    {
+        return Err("invalid transaction receipt fields".into());
+    }
+    let mut record = json!({"version":1,"kind":"goreemark-save-intent","source":source,"backup":backup,"stage":stage,"before":before,"after":after});
+    let raw = serde_json::to_vec(&record).map_err(|_| "receipt encoding failed")?;
+    record["record_sha256"] = json!(editor::revision(&raw));
+    let bytes = serde_json::to_vec(&record).map_err(|_| "receipt encoding failed")?;
+    if bytes.len() > MAX_RECEIPT {
+        return Err("receipt too large".into());
+    }
+    Ok(bytes)
+}
+fn receipt_name(path: &Path) -> Result<&str, String> {
+    path.file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("receipt requires UTF-8 filename".into())
+}
+/// Inspect only an explicit private receipt. It is an intent, not a commit record.
+pub fn read_transaction_receipt(path: &Path) -> Result<Value, String> {
+    use std::os::unix::fs::MetadataExt;
+    let parent = path.parent().ok_or("missing receipt directory")?;
+    if !parent.is_absolute()
+        || fs::canonicalize(parent).ok().as_deref() != Some(parent)
+        || path.extension().and_then(|s| s.to_str()) != Some("gmdtxn")
+    {
+        return Err("require canonical absolute .gmdtxn path".into());
+    }
+    let directory = File::open(parent).map_err(|_| "cannot open receipt directory")?;
+    let dm = directory
+        .metadata()
+        .map_err(|_| "cannot inspect receipt directory")?;
+    if !dm.is_dir() || dm.mode() & 0o7777 != 0o700 {
+        return Err("require private receipt directory".into());
+    }
+    directory
+        .try_lock()
+        .map_err(|_| "directory busy; no receipt read")?;
+    let m = fs::symlink_metadata(path).map_err(|_| "cannot inspect receipt")?;
+    if !m.is_file() || m.nlink() != 1 || m.mode() & 0o7777 != 0o600 || m.uid() != dm.uid() {
+        return Err("require private regular receipt".into());
+    }
+    let raw = read_limit(path, MAX_RECEIPT)?;
+    let value: Value = serde_json::from_slice(&raw).map_err(|_| "invalid receipt")?;
+    let field = |k: &str| value[k].as_str().ok_or("invalid receipt field");
+    if receipt_bytes(
+        field("source")?,
+        field("backup")?,
+        field("stage")?,
+        field("before")?,
+        field("after")?,
+    )? != raw
+    {
+        return Err("noncanonical or inconsistent receipt".into());
+    }
+    Ok(
+        json!({"version":1,"intent":value,"completion_verified":false,"provenance_verified":false,"durability_verified":false}),
+    )
+}
+pub fn replace_local_with_receipt(
+    original: &Path,
+    expected: &str,
+    candidate: &[u8],
+    backup: &Path,
+    receipt: &Path,
+) -> Result<Value, String> {
+    replace_local_inner(original, expected, candidate, backup, Some(receipt))
+}
+
 #[cfg(test)]
 mod transaction_tests {
     use super::*;
@@ -791,8 +922,9 @@ mod transaction_tests {
         use std::os::unix::process::ExitStatusExt;
         use std::process::{Command, Stdio};
         use std::time::Duration;
-        const POINTS: [&str; 4] = [
+        const POINTS: [&str; 5] = [
             "after_stage",
+            "after_receipt",
             "before_replace",
             "after_replace",
             "after_directory_sync",
@@ -817,11 +949,12 @@ mod transaction_tests {
             f.sync_all().unwrap();
             drop(f);
             TRANSACTION_PAUSE.with(|v| v.set(point));
-            let result = replace_local(
+            let result = replace_local_with_receipt(
                 &source,
                 &editor::revision(BEFORE),
                 AFTER,
                 &dir.join("backup.gmd"),
+                &dir.join("intent.gmdtxn"),
             );
             panic!("child unexpectedly completed: {result:?}");
         }
@@ -871,7 +1004,7 @@ mod transaction_tests {
                 fs::read(&source).unwrap(),
                 if committed { AFTER } else { BEFORE }
             );
-            if point == "after_stage" {
+            if matches!(point, "after_stage" | "after_receipt") {
                 assert!(!backup.exists());
             } else {
                 assert_eq!(fs::read(&backup).unwrap(), BEFORE);
@@ -896,13 +1029,22 @@ mod transaction_tests {
             assert_eq!(
                 inspection["pattern"],
                 match point {
-                    "after_stage" => "original-with-selected-candidate",
+                    "after_stage" | "after_receipt" => "original-with-selected-candidate",
                     "before_replace" => "original-and-backup-with-selected-candidate",
                     _ => "candidate-and-original-backup",
                 }
             );
             assert_eq!(inspection["durability_verified"], false);
             assert_eq!(inspection["provenance_verified"], false);
+            let receipt = fixture.0.join("intent.gmdtxn");
+            if point == "after_stage" {
+                assert!(!receipt.exists());
+            } else {
+                let info = read_transaction_receipt(&receipt).unwrap();
+                assert_eq!(info["intent"]["before"], editor::revision(BEFORE));
+                assert_eq!(info["intent"]["after"], editor::revision(AFTER));
+                assert_eq!(info["completion_verified"], false);
+            }
             let directory = File::open(&fixture.0).unwrap();
             directory
                 .try_lock()
@@ -916,7 +1058,7 @@ mod transaction_tests {
             replace_local(&source, &editor::revision(current), next, &next_backup).unwrap();
             assert_eq!(fs::read(&next_backup).unwrap(), current);
             assert_eq!(fs::read(&source).unwrap(), next);
-            if point != "after_stage" {
+            if !matches!(point, "after_stage" | "after_receipt") {
                 assert_eq!(fs::read(&backup).unwrap(), BEFORE);
             }
             let residue = fs::read_dir(&fixture.0)

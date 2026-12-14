@@ -73,3 +73,5 @@ jobs:
         run: python3 tools/check_transaction.py target/release/goreemark
       - name: Read-only interrupted-save inspection
         run: python3 tools/check_interrupted_save.py target/release/goreemark
+      - name: Private guarded-save intent receipt
+        run: python3 tools/check_save_receipt.py target/release/goreemark
