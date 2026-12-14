@@ -59,6 +59,27 @@ Pane{
     onClicked:{controller.restoreEncryptedUrl(encryptedRestore.chosen,encryptedRestore.identity);encryptedRestore.close()}}
   }
  }
+ FolderDialog{
+  id:autoFolder;title:"Choose trusted local recovery directory"
+  onAccepted:{autoDialog.chosen=selectedFolder;autoDialog.open()}
+ }
+ Dialog{
+  id:autoDialog;objectName:"autoRecoveryDialog";property url chosen
+  title:"Enable automatic encrypted recovery?";modal:true;anchors.centerIn:parent;width:Math.min(430,root.width-24)
+  standardButtons:Dialog.Cancel
+  onClosed:{autoKeys.text="";chosen=""}
+  ColumnLayout{
+   width:parent.width
+   Label{text:"Only this editing session. Writes encrypted copies of changed, unsaved drafts to the selected directory, up to 16 copies. No overwrite, deletion, or plaintext fallback. Keep an identity able to recover them.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+   TextArea{id:autoKeys;objectName:"autoRecipients";placeholderText:"Trusted public age recipients";textFormat:TextEdit.PlainText;wrapMode:TextEdit.WrapAnywhere;Layout.fillWidth:true;Layout.preferredHeight:80;Accessible.name:"Trusted public age recipients for automatic recovery"}
+   RowLayout{
+    Label{text:"Interval (seconds)"}
+    SpinBox{id:autoSeconds;objectName:"autoSeconds";from:10;to:300;value:60;stepSize:10;editable:true;Accessible.name:"Automatic recovery interval in seconds"}
+   }
+   Button{objectName:"confirmAutoRecovery";text:"Enable for this session";Layout.fillWidth:true;enabled:autoKeys.text.trim().length>0&&autoKeys.text.length<=1040
+    onClicked:{controller.enableAutomatic(autoDialog.chosen,autoKeys.text,autoSeconds.value);autoDialog.close()}}
+  }
+ }
  ColumnLayout{
   anchors.fill:parent
   Label{text:"GoreeMark · source editor";font.pixelSize:24;font.bold:true;Layout.fillWidth:true}
@@ -77,6 +98,12 @@ Pane{
    Button{text:"Encrypted recovery…";objectName:"encryptedRecovery";enabled:controller.openedSource&&!controller.busy&&controller.dirty;onClicked:encryptedDestination.open()}
    Button{text:"Restore encrypted…";objectName:"restoreEncrypted";enabled:controller.openedSource&&!controller.busy;onClicked:encryptedPicker.open()}
   }
+  RowLayout{
+   Button{text:controller.automaticEnabled?"Stop automatic recovery":"Automatic recovery…";objectName:"automaticRecovery";enabled:controller.openedSource&&!controller.busy
+    onClicked:{if(controller.automaticEnabled)controller.disableAutomatic();else autoFolder.open()}}
+   Label{text:controller.automaticEnabled?"On":"Off";Accessible.name:"Automatic encrypted recovery status";Layout.fillWidth:true}
+  }
+  Label{visible:controller.automaticNotice!=="";text:controller.automaticNotice;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText}
   Label{visible:controller.recoveryNotice!=="";text:controller.recoveryNotice;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;color:"#064D58"}
   Label{visible:controller.openedSource;text:"Source line endings: "+controller.newline;Layout.fillWidth:true;textFormat:Text.PlainText}
   Label{objectName:"status";text:controller.error||controller.status;wrapMode:Text.Wrap;Layout.fillWidth:true;color:controller.error?"#B3261E":"#064D58";textFormat:Text.PlainText}

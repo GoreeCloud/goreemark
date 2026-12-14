@@ -67,3 +67,6 @@ Explicit age-encrypted recovery CLI, ciphertext-only publication and exact recov
 
 ## dev.18 native confidential recovery
 Explicit encrypted recovery dialogs, trusted public recipients and private identity file selection, with revision-bound restoration and no automatic fallback. See EDITOR.md. Automatic checkpoints and full key lifecycle remain outstanding.
+
+## dev.19 opt-in encrypted checkpoints
+Session-only automatic recovery of changed unsaved drafts, explicit trusted local destination and recipients, bounded interval and 16-copy limit. No automatic deletion or overwrite. See EDITOR.md.

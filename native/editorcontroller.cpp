@@ -4,7 +4,14 @@
 #include <QJsonObject>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
+#include <QDir>
+#include <QUuid>
+#include <QCryptographicHash>
 EditorController::EditorController(QObject *parent):QObject(parent){
+ autoTimer.setParent(this);
+ autoTimer.setObjectName("automaticCheckpointTimer");
+ autoTimer.setTimerType(Qt::PreciseTimer);
+ connect(&autoTimer,&QTimer::timeout,this,&EditorController::automaticTick);
  deadline.setSingleShot(true);deadline.setInterval(5000);
  debounce.setSingleShot(true);debounce.setInterval(250);
  connect(&debounce,&QTimer::timeout,this,[this]{if(loaded&&!running)launch("editor-preview");});
@@ -22,7 +29,7 @@ EditorController::EditorController(QObject *parent):QObject(parent){
   process.closeWriteChannel();
  });
  connect(&process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){
-  if(e==QProcess::FailedToStart){deadline.stop();running=false;validated=false;failure="Engine unavailable.";emit changed();}
+  if(e==QProcess::FailedToStart){deadline.stop();running=false;validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
  });
  connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&EditorController::finish);
 }
@@ -46,6 +53,15 @@ void EditorController::checkpoint(const QString &destination){if(loaded&&!runnin
 void EditorController::restore(const QString &recovery){if(loaded&&!running){debounce.stop();launch("editor-recover",recovery);}}
 namespace {
 bool localUrl(const QUrl &u){return u.isLocalFile()&&u.host().isEmpty()&&!u.hasQuery()&&!u.hasFragment();}
+QStringList validRecipients(const QString &input){
+ if(input.size()>1040)return {};
+ const auto keys=input.split(QRegularExpression("[ \\t\\r\\n]+"),Qt::SkipEmptyParts);
+ const QRegularExpression pattern("^age1[0-9a-z]{58}$");
+ if(keys.isEmpty()||keys.size()>8)return {};
+ for(const auto &key:keys)if(!pattern.match(key).hasMatch()||keys.count(key)!=1)return {};
+ return keys;
+}
+bool trustedDirectory(const QString &p){QFileInfo f(p);return f.isAbsolute()&&f.isDir()&&!f.isSymLink()&&!p.contains(QChar::Null);}
 bool trustedFile(const QString &p){QFileInfo f(p);return f.isAbsolute()&&f.isFile()&&!f.isSymLink()&&!p.contains(QChar::Null);}
 }
 void EditorController::checkpointEncryptedUrl(const QUrl &destination,const QString &recipients){
@@ -61,12 +77,8 @@ void EditorController::checkpointEncrypted(const QString &destination,const QStr
  if(recipients.size()>1040||!QFileInfo(destination).isAbsolute()||!destination.endsWith(".gmdrecover.age")){
   failure="Choose a new absolute encrypted recovery path and one to eight recipients.";emit changed();return;
  }
- const auto keys=recipients.split(QRegularExpression("[ \\t\\r\\n]+"),Qt::SkipEmptyParts);
- const QRegularExpression keyPattern("^age1[0-9a-z]{58}$");
- if(keys.isEmpty()||keys.size()>8){failure="Choose one to eight independently trusted age recipients.";emit changed();return;}
- for(const auto &key:keys)if(!keyPattern.match(key).hasMatch()||keys.count(key)!=1){
-  failure="Invalid or duplicate age recipient.";emit changed();return;
- }
+ const auto keys=validRecipients(recipients);
+ if(keys.isEmpty()){failure="Invalid or duplicate age recipient.";emit changed();return;}
  debounce.stop();launch("editor-checkpoint-encrypted",destination,keys);
 }
 void EditorController::restoreEncrypted(const QString &recovery,const QString &identity){
@@ -75,6 +87,36 @@ void EditorController::restoreEncrypted(const QString &recovery,const QString &i
   failure="Choose a trusted encrypted recovery file and private regular identity file.";emit changed();return;
  }
  debounce.stop();launch("editor-recover-encrypted",recovery,{identity});
+}
+void EditorController::enableAutomatic(const QUrl &directory,const QString &recipients,int seconds){
+ if(!loaded||running||automaticEnabled())return;
+ const auto keys=validRecipients(recipients);
+ if(!localUrl(directory)||!trustedDirectory(directory.toLocalFile())||keys.isEmpty()||seconds<10||seconds>300){
+  autoMessage="Automatic recovery not enabled: choose a trusted local directory, valid recipients and 10–300 seconds.";emit changed();return;
+ }
+ autoDirectory=directory.toLocalFile();autoRecipients=keys;autoLastDigest.clear();autoCount=0;
+ autoMessage="Automatic encrypted recovery enabled. At most 16 new copies; no automatic deletion.";
+ autoTimer.start(seconds*1000);emit changed();
+}
+void EditorController::stopAutomatic(const QString &notice){
+ autoTimer.stop();autoDirectory.clear();autoRecipients.clear();autoLastDigest.clear();autoMessage=notice;emit changed();
+}
+void EditorController::disableAutomatic(){
+ if(automaticEnabled())stopAutomatic("Automatic recovery disabled. Existing recovery copies are retained.");
+}
+void EditorController::automaticTick(){
+ if(!automaticEnabled()||!loaded||running||!dirty())return;
+ const auto bytes=draft.toUtf8();
+ if(bytes.size()>256*1024||QString::fromUtf8(bytes)!=draft){stopAutomatic("Automatic recovery stopped: draft exceeds safe limits.");return;}
+ const auto digest=QCryptographicHash::hash(bytes,QCryptographicHash::Sha256);
+ if(digest==autoLastDigest)return;
+ if(!trustedDirectory(autoDirectory)){stopAutomatic("Automatic recovery stopped: selected directory unavailable.");return;}
+ if(autoCount>=16){stopAutomatic("Automatic recovery stopped at the 16-copy limit.");return;}
+ const auto destination=QDir(autoDirectory).filePath("checkpoint-"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".gmdrecover.age");
+ debounce.stop();
+ autoOperation=true;
+ launch("editor-checkpoint-encrypted",destination,autoRecipients);
+ if(!running&&autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: draft rejected.");}
 }
 void EditorController::launch(const QString &op,const QString &destination,const QStringList &extra){
  if(running)return;
@@ -95,16 +137,29 @@ void EditorController::stop(const QString &why){
 }
 void EditorController::finish(int code,QProcess::ExitStatus exit){
  deadline.stop();running=false;response+=process.readAllStandardOutput();
- if(timedOut){emit changed();return;}
- if(operation!="editor-open"&&pending!=draft){validated=false;message="Draft changed; validating…";debounce.start();emit changed();return;}
+ const bool automatic=autoOperation;autoOperation=false;
+ if(timedOut){if(automatic)stopAutomatic("Automatic recovery stopped: outcome uncertain. Inspect the selected directory.");emit changed();return;}
+ if(operation!="editor-open"&&pending!=draft&&!automatic){validated=false;message="Draft changed; validating…";debounce.start();emit changed();return;}
  QJsonParseError err;
  const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();
  if(code!=0||exit!=QProcess::NormalExit||response.size()>6*1024*1024||err.error!=QJsonParseError::NoError||!doc.isObject()||obj.value("version").toInt()!=1){
   if(operation=="editor-open"||operation=="editor-preview"||operation=="editor-save-as"){validated=false;model.clear();}
+  if(automatic){stopAutomatic("Automatic recovery stopped: copy not confirmed. Inspect the selected directory.");if(draft!=verified)debounce.start();}
   failure=(operation=="editor-save-as"||operation.startsWith("editor-checkpoint"))?"Copy not confirmed. Original preserved; inspect destination before retry.":operation.startsWith("editor-recover")?"Recovery rejected. Current draft preserved.":"Draft rejected or original revision changed.";message.clear();emit changed();return;
  }
  if(operation.startsWith("editor-checkpoint")){
-  if(!obj.value("saved").toBool()){failure="Recovery copy not confirmed; inspect destination.";emit changed();return;}
+  if(!obj.value("saved").toBool()){if(automatic)stopAutomatic("Automatic recovery stopped: copy not confirmed.");failure="Recovery copy not confirmed; inspect destination.";emit changed();return;}
+  if(automatic){
+   ++autoCount;
+   if(automaticEnabled()){
+    autoLastDigest=QCryptographicHash::hash(pending.toUtf8(),QCryptographicHash::Sha256);
+    if(autoCount>=16)stopAutomatic("Automatic recovery stopped at the 16-copy limit. Existing copies retained.");
+    else autoMessage=QString("Automatic encrypted recovery: %1 of 16 copies verified.").arg(autoCount);
+   }
+   message="Encrypted checkpoint verified. Draft is not a saved document.";
+   if(draft!=verified){validated=false;model.clear();debounce.start();}
+   emit changed();return;
+  }
   recoveryMessage=operation=="editor-checkpoint-encrypted"?"Encrypted recovery copy verified for this draft. Not a saved document.":"Recovery copy verified for this draft. Not a saved document.";message=recoveryMessage;if(draft!=verified)debounce.start();emit changed();return;
  }
  if(operation.startsWith("editor-recover")){
