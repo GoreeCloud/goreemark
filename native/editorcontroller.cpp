@@ -64,6 +64,13 @@ QStringList validRecipients(const QString &input){
 bool trustedDirectory(const QString &p){QFileInfo f(p);return f.isAbsolute()&&f.isDir()&&!f.isSymLink()&&!p.contains(QChar::Null);}
 bool trustedFile(const QString &p){QFileInfo f(p);return f.isAbsolute()&&f.isFile()&&!f.isSymLink()&&!p.contains(QChar::Null);}
 }
+void EditorController::snapshotUrl(const QUrl &destination){
+ if(!valid())return;
+ if(!localUrl(destination)||!QFileInfo(destination.toLocalFile()).isAbsolute()||!destination.toLocalFile().endsWith(".gmdrev")){
+  failure="Choose a new local .gmdrev destination.";emit changed();return;
+ }
+ debounce.stop();launch("editor-revision-snapshot",destination.toLocalFile());
+}
 void EditorController::checkpointEncryptedUrl(const QUrl &destination,const QString &recipients){
  if(!localUrl(destination)){failure="Choose a local encrypted recovery destination.";emit changed();return;}
  checkpointEncrypted(destination.toLocalFile(),recipients);
@@ -127,7 +134,7 @@ void EditorController::launch(const QString &op,const QString &destination,const
  QStringList args;
  if(op.startsWith("editor-checkpoint"))args={op,revision,destination};
  else if(op.startsWith("editor-recover"))args={op,destination};
- else {args={op,path};if(op!="editor-open")args<<revision;if(op=="editor-save-as")args<<destination;}
+ else {args={op,path};if(op!="editor-open")args<<revision;if(op=="editor-save-as"||op=="editor-revision-snapshot")args<<destination;}
  args.append(extra);
  QProcessEnvironment env;env.insert("LANG","C.UTF-8");process.setProcessEnvironment(env);
  process.setProgram(engine);process.setArguments(args);process.start();deadline.start();
@@ -145,7 +152,7 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
  if(code!=0||exit!=QProcess::NormalExit||response.size()>6*1024*1024||err.error!=QJsonParseError::NoError||!doc.isObject()||obj.value("version").toInt()!=1){
   if(operation=="editor-open"||operation=="editor-preview"||operation=="editor-save-as"){validated=false;model.clear();}
   if(automatic){stopAutomatic("Automatic recovery stopped: copy not confirmed. Inspect the selected directory.");if(draft!=verified)debounce.start();}
-  failure=(operation=="editor-save-as"||operation.startsWith("editor-checkpoint"))?"Copy not confirmed. Original preserved; inspect destination before retry.":operation.startsWith("editor-recover")?"Recovery rejected. Current draft preserved.":"Draft rejected or original revision changed.";message.clear();emit changed();return;
+  failure=(operation=="editor-save-as"||operation=="editor-revision-snapshot"||operation.startsWith("editor-checkpoint"))?"Copy not confirmed. Original preserved; inspect destination before retry.":operation.startsWith("editor-recover")?"Recovery rejected. Current draft preserved.":"Draft rejected or original revision changed.";message.clear();emit changed();return;
  }
  if(operation.startsWith("editor-checkpoint")){
   if(!obj.value("saved").toBool()){if(automatic)stopAutomatic("Automatic recovery stopped: copy not confirmed.");failure="Recovery copy not confirmed; inspect destination.";emit changed();return;}
@@ -167,6 +174,12 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
    failure="Recovery belongs to a different source revision. Current draft preserved.";emit changed();return;
   }
   draft=obj.value("source").toString();recoveryMessage=operation=="editor-recover-encrypted"?"Encrypted recovery draft restored; no document overwritten.":"Recovery draft restored; no document overwritten.";validated=false;model.clear();message="Recovered draft; validating…";emit restored(draft);debounce.start();emit changed();return;
+ }
+ if(operation=="editor-revision-snapshot"){
+  if(!obj.value("saved").toBool()||obj.value("parent").toString()!=revision||obj.value("revision").toString().size()!=64){
+   failure="Revision snapshot not confirmed; inspect destination.";emit changed();return;
+  }
+  message="Revision snapshot verified. Draft is not a saved document.";emit changed();return;
  }
  if(operation=="editor-save-as"){
   if(!obj.value("saved").toBool()){validated=false;failure="Save not confirmed; inspect destination.";emit changed();return;}

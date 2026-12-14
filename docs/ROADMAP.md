@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.18 |
+| Internal document revision | rev.19 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-14T12:28:44+00:00 |
+| Last edited | 2026-12-14T12:46:13+00:00 |
 
 
 Planning milestones, not release dates:
@@ -73,3 +73,6 @@ Explicit encrypted recovery dialogs, trusted public recipients and private ident
 
 ## dev.19 opt-in encrypted checkpoints
 Session-only automatic recovery of changed unsaved drafts, explicit trusted local destination and recipients, bounded interval and 16-copy limit. No automatic deletion or overwrite. See EDITOR.md.
+
+## dev.20 explicit revision history
+Validated plaintext revision snapshots, canonical record and source digests, native snapshot creation, CLI inspection, bounded comparison and exclusive exact-byte restoration. See EDITOR.md. No automatic history catalog, encrypted snapshots, in-place replacement or Candidate promotion.
