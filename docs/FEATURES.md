@@ -100,3 +100,6 @@ Explicit private canonical intent receipt published before backup and replacemen
 
 ## dev.29 receipt-bound stage recovery
 Explicit private new-copy recovery from selected receipt, original or backup, and candidate stage; exact digests, document admission, no overwrite or cleanup. See EDITOR.md.
+
+## dev.30 native interrupted-save recovery
+Explicit receipt inspection, observed byte states, selected original/backup basis and confirmed non-overwriting plaintext recovery copy. See EDITOR.md. No automatic replay, cleanup or in-place saving.
