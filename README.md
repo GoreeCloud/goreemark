@@ -69,3 +69,6 @@ Typed inline runs support bold, italic, strike-through and inline code, with esc
 
 ## Proposed file discovery
 See [FORMAT-DISCOVERY.md](docs/FORMAT-DISCOVERY.md) for proposed local MIME identifiers and private database validation. No system registration.
+
+## Guarded adoption tools (dev.14)
+See [ADOPTION.md](docs/ADOPTION.md) for the shared byte-oriented preview API, reversible compatible Markdown import/export and revision-guarded editing candidates. No production migration or graphical editor.

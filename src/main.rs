@@ -479,8 +479,74 @@ fn viewer_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     }
 }
 
+fn adoption_command(args: &[std::ffi::OsString]) -> Result<(), String> {
+    use goreemark::{
+        editor, migration,
+        sdk::{self, PreviewInput},
+    };
+    let command = args[0].to_str().ok_or("invalid command")?;
+    let expected = if command == "edit-candidate" { 4 } else { 2 };
+    if args.len() != expected {
+        return Err("invalid adoption arguments; see --help".into());
+    }
+    let bytes = read_bounded(
+        Path::new(&args[1]),
+        if command == "preview-package" {
+            package::MAX_ARCHIVE
+        } else {
+            MAX_SOURCE
+        },
+    )?;
+    let result = match command {
+        "import-markdown" => migration::import_markdown(&bytes)
+            .map_err(|e| e.to_string())?
+            .into_bytes(),
+        "export-markdown" => migration::export_markdown(&bytes)
+            .map_err(|e| e.to_string())?
+            .to_vec(),
+        "edit-revision" => {
+            Document::parse(&bytes).map_err(|e| e.to_string())?;
+            format!("{}\n", editor::revision(&bytes)).into_bytes()
+        }
+        "edit-candidate" => {
+            let expected = args[2].to_str().ok_or("invalid revision")?;
+            let candidate = read_bounded(Path::new(&args[3]), MAX_SOURCE)?;
+            editor::prepare(&bytes, expected, &candidate)
+                .map_err(|e| e.to_string())?
+                .into_bytes()
+        }
+        "preview-source" | "preview-package" => {
+            let input = if command == "preview-source" {
+                PreviewInput::Source(&bytes)
+            } else {
+                PreviewInput::Package(&bytes)
+            };
+            sdk::preview(input)
+                .and_then(|p| p.into_json())
+                .map_err(|e| e.to_string())?
+        }
+        _ => return Err("invalid adoption command".into()),
+    };
+    io::stdout()
+        .lock()
+        .write_all(&result)
+        .map_err(|_| "output failed".into())
+}
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
+        matches!(
+            s,
+            "import-markdown"
+                | "export-markdown"
+                | "edit-revision"
+                | "edit-candidate"
+                | "preview-source"
+                | "preview-package"
+        )
+    }) {
+        return adoption_command(&args);
+    }
     if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
         matches!(
             s,
@@ -517,7 +583,7 @@ fn run() -> Result<(), String> {
         return authenticated_command(&args);
     }
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)\ngoreemark viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY\nviewer-decrypt-host FILE IDENTITY | viewer-decrypt-auth-host FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY");
+        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)\ngoreemark viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY\nviewer-decrypt-host FILE IDENTITY | viewer-decrypt-auth-host FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark import-markdown|export-markdown|edit-revision FILE\ngoreemark edit-candidate ORIGINAL EXPECTED_SHA256 CANDIDATE\ngoreemark preview-source|preview-package FILE");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {
