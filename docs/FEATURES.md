@@ -79,3 +79,6 @@ Native revision inspection, changed-span comparison summary and exact new-copy r
 
 ## dev.22 bounded visual revision comparison
 Native literal source comparison with exact line alignment, added/removed markers, line numbers and explicit terminators; bounded summary-only fallback. See EDITOR.md. No encrypted revisions or in-place replacement.
+
+## dev.23 confidential revision history
+Explicit age-encrypted validated revision snapshots, metadata inspection, bounded comparison and deliberately selected plaintext new-copy export. See EDITOR.md. Native encrypted history UI and transactional replacement remain outstanding.
