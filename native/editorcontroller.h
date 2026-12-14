@@ -7,7 +7,7 @@
 #include <QStringList>
 class EditorController final:public QObject{
  Q_OBJECT
- Q_PROPERTY(QString source READ source NOTIFY opened)
+ Q_PROPERTY(QString source READ source NOTIFY changed)
  Q_PROPERTY(QString newline READ newline NOTIFY opened)
  Q_PROPERTY(QVariantMap documentModel READ documentModel NOTIFY changed)
  Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -18,6 +18,9 @@ class EditorController final:public QObject{
  Q_PROPERTY(bool openedSource READ openedSource NOTIFY opened)
  Q_PROPERTY(bool valid READ valid NOTIFY changed)
  Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
+ Q_PROPERTY(bool replacementUncertain READ replacementUncertain NOTIFY changed)
+ Q_PROPERTY(QString documentPath READ documentPath NOTIFY opened)
+ Q_PROPERTY(QString currentRevision READ currentRevision NOTIFY changed)
  Q_PROPERTY(QString status READ status NOTIFY changed)
  Q_PROPERTY(bool automaticEnabled READ automaticEnabled NOTIFY changed)
  Q_PROPERTY(int automaticCount READ automaticCount NOTIFY changed)
@@ -42,8 +45,11 @@ public:
  bool ready()const{return false;} // static preview intentionally disables forms
  bool busy()const{return running;}
  bool openedSource()const{return loaded;}
- bool valid()const{return loaded&&!running&&validated&&draft==verified;}
- bool dirty()const{return loaded&&draft!=saved;}
+ bool valid()const{return loaded&&!running&&!saveFence&&validated&&draft==verified;}
+ bool dirty()const{return loaded&&(saveFence||draft!=saved);}
+ bool replacementUncertain()const{return saveFence;}
+ QString documentPath()const{return path;}
+ QString currentRevision()const{return revision;}
  QString status()const{return message;}
  bool automaticEnabled()const{return autoTimer.isActive();}
  int automaticCount()const{return autoCount;}
@@ -56,6 +62,7 @@ public:
  QString transactionNotice()const{return txnMessage;}
  QString recoveryNotice()const{return recoveryMessage;}
  Q_INVOKABLE void update(const QString &text);
+ Q_INVOKABLE void replaceLocalConfirmed(const QUrl &backup,const QUrl &receipt,bool acknowledged);
  Q_INVOKABLE void saveAs(const QString &path);
  Q_INVOKABLE void saveUrl(const QUrl &url){if(url.isLocalFile()&&url.host().isEmpty()&&!url.hasQuery()&&!url.hasFragment())saveAs(url.toLocalFile());}
  Q_INVOKABLE void checkpointUrl(const QUrl &url);
@@ -90,6 +97,7 @@ private:
  void launch(const QString &op,const QString &destination={},const QStringList &extra={});
  void finish(int code,QProcess::ExitStatus exit);
  void stop(const QString &why);
+ void fenceReplacement();
  QProcess process;
  QTimer deadline,debounce,autoTimer;
  void automaticTick();
@@ -107,5 +115,6 @@ private:
  QVariantMap txnIntent,txnInspection;
  QString txnPath,txnMessage;
  bool discardTxnResult=false;
+ bool saveFence=false;
  bool loaded=false,running=false,validated=false,timedOut=false;
 };
