@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.goreecloud.goreemark">
+    <comment>GoreeMark document</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.gmd" weight="80"/>
+  </mime-type>
+  <mime-type type="application/vnd.goreecloud.goreemark.package">
+    <comment>GoreeMark portable document package</comment>
+    <glob pattern="*.gmdx" weight="80"/>
+  </mime-type>
+  <mime-type type="application/vnd.goreecloud.goreemark.encrypted">
+    <comment>Encrypted GoreeMark package</comment>
+    <glob pattern="*.gmdx.age" weight="90"/>
+  </mime-type>
+  <mime-type type="application/vnd.goreecloud.goreemark.signature">
+    <comment>GoreeMark detached signature</comment>
+    <glob pattern="*.gmdx.sig" weight="90"/>
+  </mime-type>
+</mime-info>
