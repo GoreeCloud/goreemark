@@ -543,7 +543,7 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     let expected = match op {
         "editor-open" => 2,
         "editor-preview" => 3,
-        "editor-save-as" => 4,
+        "editor-save-as" | "editor-replace-local" => 4,
         "editor-checkpoint" => 3,
         "editor-recover" => 2,
         "editor-checkpoint-encrypted" if (4..=11).contains(&args.len()) => args.len(),
@@ -664,6 +664,8 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
             }
             if op == "editor-preview" {
                 editor_io::validate(&original, revision, &candidate)?
+            } else if op == "editor-replace-local" {
+                editor_io::replace_local(path, revision, &candidate, Path::new(&args[3]))?
             } else {
                 editor_io::save_as(path, revision, &candidate, Path::new(&args[3]))?;
                 serde_json::json!({"version":1,"saved":true})
@@ -688,6 +690,7 @@ fn run() -> Result<(), String> {
             "editor-open"
                 | "editor-preview"
                 | "editor-save-as"
+                | "editor-replace-local"
                 | "editor-checkpoint"
                 | "editor-recover"
                 | "editor-checkpoint-encrypted"
@@ -756,7 +759,7 @@ fn run() -> Result<(), String> {
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)\ngoreemark viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY\nviewer-decrypt-host FILE IDENTITY | viewer-decrypt-auth-host FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark import-markdown|export-markdown|edit-revision FILE\ngoreemark edit-candidate ORIGINAL EXPECTED_SHA256 CANDIDATE\ngoreemark preview-source|preview-package FILE");
         #[cfg(target_os = "linux")]
-        println!("goreemark editor-open ABSOLUTE_FILE\ngoreemark editor-preview ABSOLUTE_FILE EXPECTED_SHA256 (draft via stdin)\ngoreemark editor-save-as ABSOLUTE_FILE EXPECTED_SHA256 NEW_ABSOLUTE_GMD (draft via stdin)\ngoreemark editor-checkpoint EXPECTED_SHA256 NEW_ABSOLUTE_RECOVERY (draft via stdin)\ngoreemark editor-recover ABSOLUTE_RECOVERY\neditor-checkpoint-encrypted EXPECTED_SHA256 NEW_ABSOLUTE_RECOVERY_AGE RECIPIENT... (draft via stdin)\neditor-recover-encrypted ABSOLUTE_RECOVERY_AGE IDENTITY\ngoreemark editor-revision-snapshot ORIGINAL EXPECTED_SHA256 NEW_ABSOLUTE_GMDREV (draft via stdin)\ngoreemark editor-revision-inspect ABSOLUTE_GMDREV\ngoreemark editor-revision-compare LEFT_GMDREV RIGHT_GMDREV\ngoreemark editor-revision-diff LEFT_GMDREV RIGHT_GMDREV (includes literal source text)\ngoreemark editor-revision-restore ABSOLUTE_GMDREV EXPECTED_SNAPSHOT_SHA256 NEW_ABSOLUTE_GMD\ngoreemark editor-revision-snapshot-encrypted ORIGINAL EXPECTED_SHA256 NEW_GMDREV_AGE RECIPIENT... (draft via stdin)\ngoreemark editor-revision-inspect-encrypted GMDREV_AGE IDENTITY\ngoreemark editor-revision-diff-encrypted LEFT_AGE LEFT_IDENTITY RIGHT_AGE RIGHT_IDENTITY (includes literal source text)\ngoreemark editor-revision-restore-plaintext GMDREV_AGE IDENTITY EXPECTED_SNAPSHOT_SHA256 NEW_ABSOLUTE_GMD");
+        println!("goreemark editor-open ABSOLUTE_FILE\ngoreemark editor-preview ABSOLUTE_FILE EXPECTED_SHA256 (draft via stdin)\ngoreemark editor-save-as ABSOLUTE_FILE EXPECTED_SHA256 NEW_ABSOLUTE_GMD (draft via stdin)\ngoreemark editor-replace-local ABSOLUTE_FILE EXPECTED_SHA256 NEW_SAME_DIRECTORY_BACKUP_GMD (draft via stdin; private cooperating writers only)\ngoreemark editor-checkpoint EXPECTED_SHA256 NEW_ABSOLUTE_RECOVERY (draft via stdin)\ngoreemark editor-recover ABSOLUTE_RECOVERY\neditor-checkpoint-encrypted EXPECTED_SHA256 NEW_ABSOLUTE_RECOVERY_AGE RECIPIENT... (draft via stdin)\neditor-recover-encrypted ABSOLUTE_RECOVERY_AGE IDENTITY\ngoreemark editor-revision-snapshot ORIGINAL EXPECTED_SHA256 NEW_ABSOLUTE_GMDREV (draft via stdin)\ngoreemark editor-revision-inspect ABSOLUTE_GMDREV\ngoreemark editor-revision-compare LEFT_GMDREV RIGHT_GMDREV\ngoreemark editor-revision-diff LEFT_GMDREV RIGHT_GMDREV (includes literal source text)\ngoreemark editor-revision-restore ABSOLUTE_GMDREV EXPECTED_SNAPSHOT_SHA256 NEW_ABSOLUTE_GMD\ngoreemark editor-revision-snapshot-encrypted ORIGINAL EXPECTED_SHA256 NEW_GMDREV_AGE RECIPIENT... (draft via stdin)\ngoreemark editor-revision-inspect-encrypted GMDREV_AGE IDENTITY\ngoreemark editor-revision-diff-encrypted LEFT_AGE LEFT_IDENTITY RIGHT_AGE RIGHT_IDENTITY (includes literal source text)\ngoreemark editor-revision-restore-plaintext GMDREV_AGE IDENTITY EXPECTED_SNAPSHOT_SHA256 NEW_ABSOLUTE_GMD");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {
