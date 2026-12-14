@@ -31,7 +31,10 @@ The native view exposes SpinBox, Slider, CheckBox, ComboBox and TextField, updat
 
 ```sh
 python3 tools/check_host.py target/release/goreemark
-GMD_ENGINE=/absolute/path/to/goreemark GMD_DOCUMENT=/absolute/path/to/examples/reactive-budget.gmd QT_QUICK_BACKEND=software xvfb-run -a /absolute/private/build/goreemark-form-host-tests -input native/tests -o -,txt
+GMD_ENGINE=/absolute/path/to/goreemark GMD_DOCUMENT=/absolute/path/to/examples/reactive-budget.gmd QT_QUICK_BACKEND=software xvfb-run -a /absolute/private/build/goreemark-form-host-tests -input native/tests/tst_form.qml -o -,txt
 ```
 
 The local Qt test uses the exact compiled engine, simulates keyboard/mouse on all five controls, checks rollback/reset, native accessible names and 320px widths. Optional GMD_EVIDENCE points to an existing private directory for screenshot captures. Verified 320x1000 and 760x1000 synthetic captures, inspected visually; no screen-reader certification. Core hosted CI runs independent JSON protocol check, not native Qt tests. Existing local Qt 6.12.0 SDK was used without installing or redistributing it; optional QtTaskTree private QML asset-downloader CMake warning did not prevent build/runtime. Full Qt SDK provenance, license notices, advisories and distribution qualification remain open. Qt Quick and Controls are external Qt components; comply with the applicable Qt license before distribution. No custom crypto. serde_json 1.0.157 pinned (MIT OR Apache-2.0); new lock entries itoa 1.0.19 (MIT OR Apache-2.0) and zmij 1.0.23 (MIT). Exact OSV query 197 registry versions: existing one informational unmaintained basic-toml advisory remains, no new matches.
+
+## Native structured viewer (dev.12)
+Bounded source-order typed presentation, plain source and verified GMDX with explicit signed mode, normalized embedded PNG, native visual components and independent form navigation. See VIEWER.md for scope, trust, protocol and test limitations. Rich inline rendering, encrypted graphical opening and full viewer/editor qualification remain open.

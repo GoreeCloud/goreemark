@@ -12,6 +12,7 @@ pub mod metadata;
 pub mod package;
 pub mod reactive;
 pub mod structure;
+pub mod viewer;
 pub mod visual;
 use metadata::Metadata;
 use structure::{Edit, Structure};

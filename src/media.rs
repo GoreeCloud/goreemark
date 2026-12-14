@@ -155,6 +155,10 @@ fn attribute(s: &str) -> String {
     result
 }
 impl Image {
+    pub(crate) fn native_data(&self) -> (u32, u32, String) {
+        (self.width, self.height, STANDARD.encode(&self.png))
+    }
+
     pub(crate) fn markup(&self, alt: &str) -> String {
         format!(
             "<img src=\"data:image/png;base64,{}\" width=\"{}\" height=\"{}\" alt=\"{}\">",

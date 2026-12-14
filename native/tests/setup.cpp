@@ -11,7 +11,13 @@ public slots:
   auto *c=new Controller(engine);
   engine->rootContext()->setContextProperty("formController",c);
   engine->rootContext()->setContextProperty("evidenceDirectory",qEnvironmentVariable("GMD_EVIDENCE"));
-  c->start(qEnvironmentVariable("GMD_ENGINE"),qEnvironmentVariable("GMD_DOCUMENT"),QStringLiteral("1"));
+  const auto mode=qEnvironmentVariable("GMD_VIEWER_MODE");
+  if(mode.isEmpty())c->start(qEnvironmentVariable("GMD_ENGINE"),qEnvironmentVariable("GMD_DOCUMENT"),QStringLiteral("1"));
+  else {
+   QStringList args{mode,qEnvironmentVariable("GMD_DOCUMENT")};
+   if(mode=="viewer-auth-host")args<<qEnvironmentVariable("GMD_SIGNATURE")<<qEnvironmentVariable("GMD_PUBLIC_KEY");
+   c->startViewer(qEnvironmentVariable("GMD_ENGINE"),args);
+  }
  }
 };
 QUICK_TEST_MAIN_WITH_SETUP(gmd_native,Setup)

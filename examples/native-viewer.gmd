@@ -1,0 +1,57 @@
+<!-- goreemark:0.1 -->
+# Family learning
+Text with [a label](https://example.invalid) and **emphasis**.
+
+```gmd:table
+title: Study
+Subject | Minutes
+Science | 20
+Math | 15
+```
+
+```gmd:chart bar
+title: Progress
+Science | 20
+Math | 15
+```
+
+```gmd:progress
+label: Week
+value: 2
+max: 5
+```
+
+```gmd:quiz
+question: Which?
+choice: First
+choice: Second
+answer: 2
+explanation: Example.
+```
+
+```gmd:columns
+title: Plan
+columns: 2
+panel: Reading
+text: Read.
+panel: Practice
+text: Practice.
+```
+
+```gmd:image
+resource: sample.png
+alt: Synthetic pixel
+caption: Example
+```
+
+```gmd:form
+title: First
+input integer x | Quantity | 0 | 10 | 2
+show x * 2
+```
+
+```gmd:form
+title: Second
+input checkbox y | Enabled | false
+show y
+```

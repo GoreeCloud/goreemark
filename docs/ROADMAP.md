@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.12 |
+| Internal document revision | rev.13 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:34:59+00:00 |
+| Last edited | 2026-12-14T11:30:28+00:00 |
 
 
 Planning milestones, not release dates:
@@ -49,3 +49,6 @@ Standard binary age v1 encryption over exact canonical GMDX bytes; classic X2551
 
 ## Native local form host (dev.11)
 Versioned bounded JSON-lines form-host bridge and a native Qt Quick 6.12.0 Linux development host for five typed controls, calculation results, transactional rollback and reset. See docs/HOST.md for build, protocol, trust boundary and test instructions. Inert HTML export unchanged; full rich document rendering, authenticated/encrypted graphical opening, state persistence, platform qualification and release remain outstanding.
+
+## Native structured viewer (dev.12)
+Bounded source-order typed presentation, plain source and verified GMDX with explicit signed mode, normalized embedded PNG, native visual components and independent form navigation. See VIEWER.md for scope, trust, protocol and test limitations. Rich inline rendering, encrypted graphical opening and full viewer/editor qualification remain open.
