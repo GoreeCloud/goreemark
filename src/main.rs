@@ -233,9 +233,14 @@ fn decrypt_file(
     ciphertext_path: &Path,
     identity_path: &Path,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
+    let identity = read_identity(identity_path)?;
+    use goreemark::confidential;
+    let ciphertext = read_bounded(ciphertext_path, confidential::MAX_CIPHERTEXT)?;
+    confidential::decrypt(&ciphertext, &identity).map_err(|e| e.to_string())
+}
+fn read_identity(path: &Path) -> Result<goreemark::confidential::Identity, String> {
     use goreemark::confidential::{self, Identity};
     use zeroize::Zeroizing;
-    let path = identity_path;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -249,8 +254,7 @@ fn decrypt_file(
     let secret = Zeroizing::new(read_bounded(path, confidential::MAX_IDENTITY_FILE)?);
     let identity = Identity::parse(&secret).map_err(|e| e.to_string())?;
     drop(secret);
-    let ciphertext = read_bounded(ciphertext_path, confidential::MAX_CIPHERTEXT)?;
-    confidential::decrypt(&ciphertext, &identity).map_err(|e| e.to_string())
+    Ok(identity)
 }
 fn confidential_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     use goreemark::confidential;
@@ -542,6 +546,8 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
         "editor-save-as" => 4,
         "editor-checkpoint" => 3,
         "editor-recover" => 2,
+        "editor-checkpoint-encrypted" if (4..=11).contains(&args.len()) => args.len(),
+        "editor-recover-encrypted" => 3,
         _ => return Err("unknown editor operation".into()),
     };
     if args.len() != expected {
@@ -550,15 +556,25 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     let path = Path::new(&args[1]);
     let reply = if op == "editor-recover" {
         editor_io::recover(path)?
-    } else if op == "editor-checkpoint" {
+    } else if op == "editor-recover-encrypted" {
+        editor_io::recover_encrypted(path, &read_identity(Path::new(&args[2]))?)?
+    } else if op == "editor-checkpoint" || op == "editor-checkpoint-encrypted" {
         let rev = args[1].to_str().ok_or("invalid revision")?;
-        let mut draft = Vec::new();
+        let mut draft = zeroize::Zeroizing::new(Vec::new());
         io::stdin()
             .lock()
             .take((MAX_SOURCE + 1) as u64)
             .read_to_end(&mut draft)
             .map_err(|_| "cannot read draft")?;
-        editor_io::checkpoint(rev, &draft, Path::new(&args[2]))?;
+        if op == "editor-checkpoint-encrypted" {
+            let recipients = args[3..]
+                .iter()
+                .map(|a| a.to_str().ok_or("invalid recipient"))
+                .collect::<Result<Vec<_>, _>>()?;
+            editor_io::checkpoint_encrypted(rev, &draft, Path::new(&args[2]), &recipients)?;
+        } else {
+            editor_io::checkpoint(rev, &draft, Path::new(&args[2]))?;
+        }
         serde_json::json!({"version":1,"saved":true})
     } else {
         let original = editor_io::read(path)?;
@@ -603,6 +619,8 @@ fn run() -> Result<(), String> {
                 | "editor-save-as"
                 | "editor-checkpoint"
                 | "editor-recover"
+                | "editor-checkpoint-encrypted"
+                | "editor-recover-encrypted"
         )
     }) {
         return editor_command(&args);
@@ -658,7 +676,7 @@ fn run() -> Result<(), String> {
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
         println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)\ngoreemark viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY\nviewer-decrypt-host FILE IDENTITY | viewer-decrypt-auth-host FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark import-markdown|export-markdown|edit-revision FILE\ngoreemark edit-candidate ORIGINAL EXPECTED_SHA256 CANDIDATE\ngoreemark preview-source|preview-package FILE");
         #[cfg(target_os = "linux")]
-        println!("goreemark editor-open ABSOLUTE_FILE\ngoreemark editor-preview ABSOLUTE_FILE EXPECTED_SHA256 (draft via stdin)\ngoreemark editor-save-as ABSOLUTE_FILE EXPECTED_SHA256 NEW_ABSOLUTE_GMD (draft via stdin)\ngoreemark editor-checkpoint EXPECTED_SHA256 NEW_ABSOLUTE_RECOVERY (draft via stdin)\ngoreemark editor-recover ABSOLUTE_RECOVERY");
+        println!("goreemark editor-open ABSOLUTE_FILE\ngoreemark editor-preview ABSOLUTE_FILE EXPECTED_SHA256 (draft via stdin)\ngoreemark editor-save-as ABSOLUTE_FILE EXPECTED_SHA256 NEW_ABSOLUTE_GMD (draft via stdin)\ngoreemark editor-checkpoint EXPECTED_SHA256 NEW_ABSOLUTE_RECOVERY (draft via stdin)\ngoreemark editor-recover ABSOLUTE_RECOVERY\neditor-checkpoint-encrypted EXPECTED_SHA256 NEW_ABSOLUTE_RECOVERY_AGE RECIPIENT... (draft via stdin)\neditor-recover-encrypted ABSOLUTE_RECOVERY_AGE IDENTITY");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {

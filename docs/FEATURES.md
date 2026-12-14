@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.17 |
+| Internal document revision | rev.18 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-14T12:20:00+00:00 |
+| Last edited | 2026-12-14T12:28:44+00:00 |
 
 
 **Development candidate:** versioned opt-in profile, CommonMark parsing, GFM-style table/strike/task subset, fixed callouts and native details, exact source readback, component byte spans, bounded inert HTML, and validate/inspect/render/source CLI. Not merged or released.
@@ -61,3 +61,6 @@ Linux Qt Quick source editor with debounced static preview, undo/redo and explic
 
 ## dev.16 explicit recovery and unsaved changes
 Native dirty close protection and confirmed recovery restoration; bounded integrity-checked plaintext recovery records, exclusive new-copy publication. No automatic journal, crash/power-loss qualification, encrypted recovery or in-place save. See EDITOR.md.
+
+## dev.17 confidential recovery and newline preservation
+Explicit age-encrypted recovery CLI, ciphertext-only publication and exact recovery validation; uniform LF/CRLF native source editing with original-byte revision and original newline convention preserved. See EDITOR.md. No graphical encrypted recovery, automatic journal, in-place saving or Candidate adoption.

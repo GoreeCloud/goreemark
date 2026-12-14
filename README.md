@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.14 |
+| Internal document revision | rev.15 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-14T11:36:30+00:00 |
+| Last edited | 2026-12-14T12:28:44+00:00 |
 
 
 **Simple to write. Powerful to render.**
@@ -78,3 +78,6 @@ See [EDITOR.md](docs/EDITOR.md) for Linux Qt editing, live static preview, undo/
 
 ## Explicit recovery (dev.16)
 Native unsaved-change protection, private recovery copies and confirmed restoration of draft text, including temporarily invalid drafts. See [EDITOR.md](docs/EDITOR.md). No automatic journal or encrypted recovery.
+
+## dev.17 confidential recovery and newline preservation
+Explicit age-encrypted recovery CLI, ciphertext-only publication and exact recovery validation; uniform LF/CRLF native source editing with original-byte revision and original newline convention preserved. See EDITOR.md. No graphical encrypted recovery, automatic journal, in-place saving or Candidate adoption.

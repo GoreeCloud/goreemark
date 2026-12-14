@@ -85,6 +85,7 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
  if(!obj.value("document").isObject()){failure="Invalid preview response.";validated=false;emit changed();return;}
  if(operation=="editor-open"){
   if(!obj.value("source").isString()||obj.value("revision").toString().size()!=64){failure="Invalid source response.";emit changed();return;}
+  lineEnding=obj.value("newline").toString();if(lineEnding!="LF"&&lineEnding!="CRLF"){failure="Unsupported source newline convention.";emit changed();return;}
   initial=obj.value("source").toString();draft=initial;saved=initial;revision=obj.value("revision").toString();loaded=true;
  }
  model=obj.value("document").toObject().toVariantMap();verified=draft;validated=true;message="Valid draft · save a new copy";

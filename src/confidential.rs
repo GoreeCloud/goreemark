@@ -75,6 +75,28 @@ pub fn encrypt(bytes: &[u8], recipients: &[&str]) -> Result<Vec<u8>, Confidentia
     if bytes.len() > MAX_ARCHIVE || recipients.is_empty() || recipients.len() > MAX_RECIPIENTS {
         return Err(ConfidentialError::Limit);
     }
+    encrypt_checked(bytes, recipients, MAX_ARCHIVE, || {
+        Package::open(bytes)
+            .map(|_| ())
+            .map_err(ConfidentialError::Package)
+    })
+}
+pub(crate) fn encrypt_payload(
+    bytes: &[u8],
+    recipients: &[&str],
+    limit: usize,
+) -> Result<Vec<u8>, ConfidentialError> {
+    encrypt_checked(bytes, recipients, limit, || Ok(()))
+}
+fn encrypt_checked(
+    bytes: &[u8],
+    recipients: &[&str],
+    limit: usize,
+    check: impl FnOnce() -> Result<(), ConfidentialError>,
+) -> Result<Vec<u8>, ConfidentialError> {
+    if bytes.len() > limit || recipients.is_empty() || recipients.len() > MAX_RECIPIENTS {
+        return Err(ConfidentialError::Limit);
+    }
     let mut parsed = Vec::new();
     let mut seen = BTreeSet::new();
     for raw in recipients {
@@ -92,7 +114,7 @@ pub fn encrypt(bytes: &[u8], recipients: &[&str]) -> Result<Vec<u8>, Confidentia
         }
         parsed.push(r);
     }
-    Package::open(bytes).map_err(ConfidentialError::Package)?;
+    check()?;
     let enc = Encryptor::with_recipients(parsed.iter().map(|r| r as &dyn age::Recipient))
         .map_err(|_| ConfidentialError::Encrypt)?;
     let mut result = Vec::new();
@@ -103,7 +125,7 @@ pub fn encrypt(bytes: &[u8], recipients: &[&str]) -> Result<Vec<u8>, Confidentia
         .write_all(bytes)
         .map_err(|_| ConfidentialError::Encrypt)?;
     writer.finish().map_err(|_| ConfidentialError::Encrypt)?;
-    if result.len() > MAX_CIPHERTEXT {
+    if result.len() > limit + 64 * 1024 {
         return Err(ConfidentialError::Limit);
     }
     Ok(result)
@@ -135,6 +157,18 @@ fn preflight(bytes: &[u8]) -> Result<(), ConfidentialError> {
 /// Returned plaintext is zeroized on drop; other parser/host copies are not
 /// guaranteed erased. Sender identity is NOT established by age encryption.
 pub fn decrypt(bytes: &[u8], identity: &Identity) -> Result<Zeroizing<Vec<u8>>, ConfidentialError> {
+    let plaintext = decrypt_payload(bytes, identity, MAX_ARCHIVE)?;
+    Package::open(&plaintext).map_err(ConfidentialError::Package)?;
+    Ok(plaintext)
+}
+pub(crate) fn decrypt_payload(
+    bytes: &[u8],
+    identity: &Identity,
+    limit: usize,
+) -> Result<Zeroizing<Vec<u8>>, ConfidentialError> {
+    if bytes.len() > limit + 64 * 1024 {
+        return Err(ConfidentialError::Limit);
+    }
     preflight(bytes)?;
     let dec = Decryptor::new_buffered(bytes).map_err(|_| ConfidentialError::Decrypt)?;
     if dec.is_scrypt() {
@@ -145,12 +179,11 @@ pub fn decrypt(bytes: &[u8], identity: &Identity) -> Result<Zeroizing<Vec<u8>>, 
         .map_err(|_| ConfidentialError::Decrypt)?;
     let mut plaintext = Zeroizing::new(Vec::new());
     (&mut reader)
-        .take((MAX_ARCHIVE + 1) as u64)
+        .take((limit + 1) as u64)
         .read_to_end(&mut plaintext)
         .map_err(|_| ConfidentialError::Decrypt)?;
-    if plaintext.len() > MAX_ARCHIVE {
+    if plaintext.len() > limit {
         return Err(ConfidentialError::Limit);
     }
-    Package::open(&plaintext).map_err(ConfidentialError::Package)?;
     Ok(plaintext)
 }
