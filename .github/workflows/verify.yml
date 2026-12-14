@@ -55,3 +55,5 @@ jobs:
         run: python3 tools/check_encrypted_viewer.py target/release/goreemark "$RUNNER_TEMP/age-interop/usr/bin/age-keygen"
       - name: Validate proposed private MIME database
         run: python3 tools/check_format_discovery.py
+      - name: Guarded adoption and SDK CLI
+        run: python3 tools/check_adoption.py target/release/goreemark
