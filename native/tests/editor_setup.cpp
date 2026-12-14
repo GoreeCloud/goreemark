@@ -22,6 +22,7 @@ public slots:
   engine->rootContext()->setContextProperty("wrongRecoveryPath",qEnvironmentVariable("GMD_WRONG_RECOVERY"));
   for(const auto &name:{"GMD_ENCRYPTED_RECOVERY","GMD_RECIPIENT","GMD_IDENTITY","GMD_WRONG_IDENTITY","GMD_BAD_ENCRYPTED","GMD_WRONG_ENCRYPTED"})engine->rootContext()->setContextProperty(QString::fromLatin1(name),qEnvironmentVariable(name));
   engine->rootContext()->setContextProperty("snapshotPath",qEnvironmentVariable("GMD_SNAPSHOT"));
+  for(const auto &name:{"GMD_HISTORY_LEFT","GMD_HISTORY_RIGHT","GMD_HISTORY_RESTORE","GMD_HISTORY_BAD"})engine->rootContext()->setContextProperty(QString::fromLatin1(name),qEnvironmentVariable(name));
   c->start(qEnvironmentVariable("GMD_ENGINE"),qEnvironmentVariable("GMD_DOCUMENT"));
  }
 };

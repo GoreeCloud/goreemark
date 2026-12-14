@@ -22,6 +22,9 @@ class EditorController final:public QObject{
  Q_PROPERTY(bool automaticEnabled READ automaticEnabled NOTIFY changed)
  Q_PROPERTY(int automaticCount READ automaticCount NOTIFY changed)
  Q_PROPERTY(QString automaticNotice READ automaticNotice NOTIFY changed)
+ Q_PROPERTY(QVariantMap history READ history NOTIFY changed)
+ Q_PROPERTY(QVariantMap comparison READ comparison NOTIFY changed)
+ Q_PROPERTY(QString historyNotice READ historyNotice NOTIFY changed)
  Q_PROPERTY(QString recoveryNotice READ recoveryNotice NOTIFY changed)
 public:
  explicit EditorController(QObject *parent=nullptr);
@@ -42,6 +45,9 @@ public:
  bool automaticEnabled()const{return autoTimer.isActive();}
  int automaticCount()const{return autoCount;}
  QString automaticNotice()const{return autoMessage;}
+ QVariantMap history()const{return historyInfo;}
+ QVariantMap comparison()const{return historyComparison;}
+ QString historyNotice()const{return historyMessage;}
  QString recoveryNotice()const{return recoveryMessage;}
  Q_INVOKABLE void update(const QString &text);
  Q_INVOKABLE void saveAs(const QString &path);
@@ -56,6 +62,9 @@ public:
  Q_INVOKABLE void restoreEncryptedUrl(const QUrl &recovery,const QUrl &identity);
  Q_INVOKABLE void enableAutomatic(const QUrl &directory,const QString &recipients,int seconds);
  Q_INVOKABLE void disableAutomatic();
+ Q_INVOKABLE void inspectRevision(const QUrl &record);
+ Q_INVOKABLE void compareRevision(const QUrl &record);
+ Q_INVOKABLE void restoreRevision(const QUrl &destination);
  Q_INVOKABLE void snapshotUrl(const QUrl &destination);
  Q_INVOKABLE void selectForm(int){}
 signals:
@@ -77,6 +86,7 @@ private:
  bool autoOperation=false;
  QString engine,path,initial,draft,saved,verified,pending,revision,operation,failure,message,recoveryMessage,lineEnding;
  QByteArray response;
- QVariantMap model;
+ QVariantMap model,historyInfo,historyComparison;
+ QString historyPath,historyMessage;
  bool loaded=false,running=false,validated=false,timedOut=false;
 };
