@@ -638,6 +638,109 @@ fn transaction_fault(point: &str) -> Result<(), String> {
         Ok(())
     }
 }
+/// Compare explicitly selected local transaction files against independently known
+/// old/new byte digests. No inference of provenance, transaction success or durability.
+pub fn inspect_interrupted_save(
+    source: &Path,
+    before: &str,
+    after: &str,
+    backup: &Path,
+    stage: Option<&Path>,
+) -> Result<Value, String> {
+    use std::os::unix::fs::MetadataExt;
+    if !revision_valid(before) || !revision_valid(after) || before == after {
+        return Err("require distinct known original and candidate revisions".into());
+    }
+    let parent = source.parent().ok_or("missing source directory")?;
+    if !parent.is_absolute() || fs::canonicalize(parent).ok().as_deref() != Some(parent) {
+        return Err("require canonical absolute private directory".into());
+    }
+    let valid_document = |p: &Path| {
+        p.parent() == Some(parent)
+            && p.extension().and_then(|v| v.to_str()) == Some("gmd")
+            && p.file_name().is_some()
+    };
+    if !valid_document(source) || !valid_document(backup) || source == backup {
+        return Err("choose distinct same-directory .gmd source and backup".into());
+    }
+    if let Some(p) = stage {
+        let valid_name = p
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.strip_prefix(".goreemark-stage-"))
+            .and_then(|s| s.split_once('-'))
+            .is_some_and(|(a, b)| {
+                !a.is_empty()
+                    && !b.is_empty()
+                    && a.bytes().all(|v| v.is_ascii_digit())
+                    && b.bytes().all(|v| v.is_ascii_digit())
+            });
+        if p.parent() != Some(parent) || !valid_name {
+            return Err("choose an explicit same-directory staging filename".into());
+        }
+    }
+    let directory = File::open(parent).map_err(|_| "cannot open private directory")?;
+    let dm = directory
+        .metadata()
+        .map_err(|_| "cannot inspect private directory")?;
+    if !dm.is_dir() || dm.mode() & 0o7777 != 0o700 {
+        return Err("inspection requires mode-0700 private directory".into());
+    }
+    directory
+        .try_lock()
+        .map_err(|_| "directory busy; no inspection")?;
+    // All readers are bounded, and only private regular single-link files are
+    // admitted. Trusted stable paths and cooperative writers remain required.
+    let classify = |p: &Path| -> Result<Value, String> {
+        let m = match fs::symlink_metadata(p) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(json!({"state":"missing"}))
+            }
+            Err(_) => return Err("cannot inspect selected file".into()),
+        };
+        if !m.is_file() || m.nlink() != 1 || m.mode() & 0o7777 != 0o600 || m.uid() != dm.uid() {
+            return Err("selected file is not a private singly linked regular file".into());
+        }
+        let data = read(p)?;
+        let revision = editor::revision(&data);
+        let state = if revision == before {
+            "original"
+        } else if revision == after {
+            "candidate"
+        } else {
+            "other"
+        };
+        Ok(json!({"state":state,"revision":revision,"bytes":data.len()}))
+    };
+    let src = classify(source)?;
+    let bak = classify(backup)?;
+    let residue = match stage {
+        Some(p) => classify(p)?,
+        None => json!({"state":"not-selected"}),
+    };
+    let pattern = match (
+        src["state"].as_str(),
+        bak["state"].as_str(),
+        residue["state"].as_str(),
+    ) {
+        (Some("original"), Some("missing"), Some("candidate")) => {
+            "original-with-selected-candidate"
+        }
+        (Some("original"), Some("original"), Some("candidate")) => {
+            "original-and-backup-with-selected-candidate"
+        }
+        (Some("candidate"), Some("original"), Some("missing" | "not-selected")) => {
+            "candidate-and-original-backup"
+        }
+        _ => "unresolved",
+    };
+    Ok(
+        json!({"version":1,"pattern":pattern,"source":src,"backup":bak,"stage":residue,
+        "durability_verified":false,"provenance_verified":false}),
+    )
+}
+
 #[cfg(test)]
 mod transaction_tests {
     use super::*;
@@ -773,6 +876,33 @@ mod transaction_tests {
             } else {
                 assert_eq!(fs::read(&backup).unwrap(), BEFORE);
             }
+            let staged = fs::read_dir(&fixture.0)
+                .unwrap()
+                .filter_map(Result::ok)
+                .find(|e| {
+                    e.file_name()
+                        .to_string_lossy()
+                        .starts_with(".goreemark-stage-")
+                })
+                .map(|e| e.path());
+            let inspection = inspect_interrupted_save(
+                &source,
+                &editor::revision(BEFORE),
+                &editor::revision(AFTER),
+                &backup,
+                staged.as_deref(),
+            )
+            .unwrap();
+            assert_eq!(
+                inspection["pattern"],
+                match point {
+                    "after_stage" => "original-with-selected-candidate",
+                    "before_replace" => "original-and-backup-with-selected-candidate",
+                    _ => "candidate-and-original-backup",
+                }
+            );
+            assert_eq!(inspection["durability_verified"], false);
+            assert_eq!(inspection["provenance_verified"], false);
             let directory = File::open(&fixture.0).unwrap();
             directory
                 .try_lock()

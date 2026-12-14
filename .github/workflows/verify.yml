@@ -71,3 +71,5 @@ jobs:
         run: python3 tools/check_encrypted_revisions.py target/release/goreemark "$RUNNER_TEMP/age-interop/usr/bin/age" "$RUNNER_TEMP/age-interop/usr/bin/age-keygen"
       - name: Guarded private local document replacement
         run: python3 tools/check_transaction.py target/release/goreemark
+      - name: Read-only interrupted-save inspection
+        run: python3 tools/check_interrupted_save.py target/release/goreemark
