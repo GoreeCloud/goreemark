@@ -65,6 +65,11 @@ public:
  Q_INVOKABLE void inspectRevision(const QUrl &record);
  Q_INVOKABLE void compareRevision(const QUrl &record);
  Q_INVOKABLE void restoreRevision(const QUrl &destination);
+ Q_INVOKABLE void snapshotEncryptedRevision(const QUrl &destination,const QString &recipients);
+ Q_INVOKABLE void inspectEncryptedRevision(const QUrl &record,const QUrl &identity);
+ Q_INVOKABLE void compareEncryptedRevision(const QUrl &record,const QUrl &leftIdentity,const QUrl &rightIdentity);
+ Q_INVOKABLE void exportEncryptedRevisionPlaintext(const QUrl &destination,const QUrl &identity);
+ Q_INVOKABLE void clearHistory();
  Q_INVOKABLE void snapshotUrl(const QUrl &destination);
  Q_INVOKABLE void selectForm(int){}
 signals:
@@ -88,5 +93,6 @@ private:
  QByteArray response;
  QVariantMap model,historyInfo,historyComparison;
  QString historyPath,historyMessage;
+ bool discardHistoryResult=false;
  bool loaded=false,running=false,validated=false,timedOut=false;
 };

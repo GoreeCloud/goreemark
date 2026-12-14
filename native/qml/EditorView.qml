@@ -23,6 +23,57 @@ Pane{
   onClosed:chosen=""
  }
  FileDialog{
+  id:encryptedSnapshotPicker;fileMode:FileDialog.SaveFile;nameFilters:["Encrypted revision (*.gmdrev.age)"];defaultSuffix:"gmdrev.age"
+  onAccepted:{encryptedSnapshot.chosen=selectedFile;encryptedSnapshot.open()}
+ }
+ Dialog{
+  id:encryptedSnapshot;objectName:"encryptedSnapshot";property url chosen
+  title:"Create encrypted revision";modal:true;anchors.centerIn:parent;width:Math.min(430,root.width-24);height:Math.min(340,root.height-24)
+  standardButtons:Dialog.Cancel
+  onClosed:{revisionRecipients.text="";chosen=""}
+  ColumnLayout{
+   width:parent.width
+   Label{text:"Enter trusted public age recipients. A new encrypted validated snapshot is created; existing files are preserved.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+   TextArea{id:revisionRecipients;objectName:"revisionRecipients";textFormat:TextEdit.PlainText;wrapMode:TextEdit.WrapAnywhere;Layout.fillWidth:true;Layout.preferredHeight:100;Accessible.name:"Trusted public revision recipients"}
+   Button{objectName:"confirmEncryptedSnapshot";text:"Encrypt snapshot";enabled:revisionRecipients.text.trim().length>0&&revisionRecipients.text.length<=1040;onClicked:{controller.snapshotEncryptedRevision(encryptedSnapshot.chosen,revisionRecipients.text);encryptedSnapshot.close()}}
+  }
+ }
+ FileDialog{
+  id:encryptedHistoryPicker;fileMode:FileDialog.OpenFile;nameFilters:["Encrypted revision (*.gmdrev.age)"]
+  onAccepted:{protectedAction.mode="inspect";protectedAction.record=selectedFile;protectedAction.open()}
+ }
+ FileDialog{
+  id:encryptedComparePicker;fileMode:FileDialog.OpenFile;nameFilters:["Encrypted revision (*.gmdrev.age)"]
+  onAccepted:{protectedAction.mode="compare";protectedAction.record=selectedFile;protectedAction.open()}
+ }
+ FileDialog{
+  id:plaintextExportPicker;fileMode:FileDialog.SaveFile;nameFilters:["Plaintext GoreeMark (*.gmd)"];defaultSuffix:"gmd"
+  onAccepted:{protectedAction.mode="export";protectedAction.record=selectedFile;protectedAction.open()}
+ }
+ FileDialog{id:leftIdentityPicker;title:"Choose private identity for selected revision";fileMode:FileDialog.OpenFile;onAccepted:protectedAction.leftIdentity=selectedFile}
+ FileDialog{id:rightIdentityPicker;title:"Choose private identity for compared revision";fileMode:FileDialog.OpenFile;onAccepted:protectedAction.rightIdentity=selectedFile}
+ Dialog{
+  id:protectedAction;objectName:"protectedAction"
+  property string mode:"inspect";property url record;property url leftIdentity;property url rightIdentity
+  title:mode==="export"?"Confirm unencrypted plaintext export":mode==="compare"?"Compare encrypted revisions":"Inspect encrypted revision"
+  modal:true;anchors.centerIn:parent;width:Math.min(430,root.width-24);height:Math.min(350,root.height-24)
+  standardButtons:Dialog.Cancel
+  onClosed:{record="";leftIdentity="";rightIdentity=""}
+  ColumnLayout{
+   width:parent.width
+   Label{text:protectedAction.mode==="export"?"WARNING: the new .gmd copy will be UNENCRYPTED. Choose a private destination. The encrypted snapshot and current draft remain unchanged.":protectedAction.mode==="compare"?"Select identities for both revisions. Decrypted changed lines will be displayed locally.":"Choose the private identity for this encrypted record. The inspection displays metadata only.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+   Button{text:protectedAction.leftIdentity.toString()?"Identity selected · change":"Choose private identity";onClicked:leftIdentityPicker.open()}
+   Button{visible:protectedAction.mode==="compare";text:protectedAction.rightIdentity.toString()?"Other identity selected · change":"Choose other private identity";onClicked:rightIdentityPicker.open()}
+   Button{objectName:"confirmProtectedAction";text:protectedAction.mode==="export"?"Export UNENCRYPTED copy":protectedAction.mode==="compare"?"Decrypt and compare":"Inspect";enabled:protectedAction.leftIdentity.toString()!==""&&(protectedAction.mode!=="compare"||protectedAction.rightIdentity.toString()!=="")
+    onClicked:{
+     if(protectedAction.mode==="inspect")controller.inspectEncryptedRevision(protectedAction.record,protectedAction.leftIdentity)
+     else if(protectedAction.mode==="compare")controller.compareEncryptedRevision(protectedAction.record,protectedAction.leftIdentity,protectedAction.rightIdentity)
+     else controller.exportEncryptedRevisionPlaintext(protectedAction.record,protectedAction.leftIdentity)
+     protectedAction.close()
+    }}
+  }
+ }
+ FileDialog{
   id:historyPicker;fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"]
   onAccepted:controller.inspectRevision(selectedFile)
  }
@@ -37,17 +88,21 @@ Pane{
  Dialog{
   id:historyDialog;objectName:"historyDialog";title:"Revision history · selected records"
   modal:true;anchors.centerIn:parent;width:Math.min(850,root.width-24);height:Math.min(570,root.height-24)
-  standardButtons:Dialog.Close
+  closePolicy:controller.busy?Popup.NoAutoClose:Popup.CloseOnEscape|Popup.CloseOnPressOutside
+  footer:DialogButtonBox{Button{text:"Close";enabled:!controller.busy;onClicked:historyDialog.close()}}
+  onClosed:controller.clearHistory()
   contentItem:ScrollView{
    clip:true;contentWidth:availableWidth
    ColumnLayout{
     width:historyDialog.availableWidth
-    Label{text:"Select a plaintext revision snapshot. Records are validated but not authenticated. No automatic history discovery.";wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
+    Label{text:"Select a plaintext or encrypted revision snapshot. Records are validated but not authenticated. No automatic history discovery.";wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
     Button{text:"Inspect revision…";enabled:!controller.busy;onClicked:historyPicker.open()}
+    Button{text:"Inspect encrypted revision…";enabled:!controller.busy;onClicked:encryptedHistoryPicker.open()}
     Label{objectName:"historyStatus";text:controller.historyNotice;wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
     Label{objectName:"historyDetails";visible:!!controller.history.revision;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText
      text:controller.history.revision?"Revision: "+controller.history.revision+"\nRecorded parent: "+controller.history.parent+"\n"+controller.history.bytes+" bytes · "+controller.history.lines+" lines · "+controller.history.newline:""}
-    Button{text:"Compare another revision…";enabled:!!controller.history.revision&&!controller.busy;onClicked:comparePicker.open()}
+    Button{text:"Compare another revision…";enabled:!!controller.history.revision&&!controller.history.encrypted&&!controller.busy;onClicked:comparePicker.open()}
+    Button{text:"Compare encrypted revision…";enabled:!!controller.history.encrypted&&!controller.busy;onClicked:encryptedComparePicker.open()}
     Label{objectName:"historyComparison";visible:!!controller.comparison.right_revision;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText
      text:controller.comparison.right_revision?(controller.comparison.identical?"Identical source bytes":"Changed line span: "+controller.comparison.left_changed_lines+" → "+controller.comparison.right_changed_lines)+"\nCommon prefix: "+controller.comparison.common_prefix_lines+" · suffix: "+controller.comparison.common_suffix_lines+"\nOther revision: "+controller.comparison.right_revision+"\n"+(controller.comparison.same_recorded_parent?"Same recorded parent":"Different recorded parents"):""}
     Label{visible:controller.comparison.detail==="summary-only";text:"Change exceeds the visual detail limit; summary only.";wrapMode:Text.Wrap;Layout.fillWidth:true}
@@ -67,7 +122,8 @@ Pane{
       }
      }
     }
-    Button{objectName:"restoreHistory";text:"Restore inspected revision as new copy…";enabled:!!controller.history.revision&&!controller.busy;Layout.fillWidth:true;onClicked:historyDestination.open()}
+    Button{objectName:"exportEncryptedHistory";text:"Export inspected encrypted revision as plaintext…";enabled:!!controller.history.encrypted&&!controller.busy;Layout.fillWidth:true;onClicked:plaintextExportPicker.open()}
+    Button{objectName:"restoreHistory";text:"Restore inspected revision as new copy…";enabled:!!controller.history.revision&&!controller.history.encrypted&&!controller.busy;Layout.fillWidth:true;onClicked:historyDestination.open()}
    }
   }
  }
@@ -151,6 +207,7 @@ Pane{
    Button{text:"Save copy…";objectName:"save";enabled:controller.valid;onClicked:destination.open()}
    Button{text:"Revision…";objectName:"revisionSnapshot";enabled:controller.valid;onClicked:snapshotPicker.open()}
   }
+  Button{text:"Encrypted revision…";enabled:controller.valid;onClicked:encryptedSnapshotPicker.open()}
   Button{text:"Revision history…";objectName:"revisionHistory";enabled:controller.openedSource&&!controller.busy;onClicked:historyDialog.open()}
   RowLayout{
    Button{text:"Plain recovery…";enabled:controller.openedSource&&!controller.busy&&controller.dirty;onClicked:checkpointPicker.open()}
