@@ -148,3 +148,18 @@ Validate the exact original revision, immutable header, original newline convent
 If any operation fails after a backup or replacement may have been published, preserve the backup and inspect actual bytes and revision state before retrying. No automatic rollback or deletion. To restore a known backup, explicitly prepare its editor representation and perform another guarded replacement against the current exact revision, with a different new backup. Test-only fault injection returns errors immediately before and after rename, verifying the original or replacement plus original backup; it is not an actual power-loss, process-kill or filesystem fault test. Full crash durability, hostile path resistance, metadata retention and cross-platform behavior remain unqualified. This milestone is CLI-only; native in-place save remains gated.
 
 Independent synthetic tests verify directory lock contention, exactly one successful cooperating writer, stale revision, existing backup, unchanged/invalid draft, permission, symlink, hard link and cross-directory denial, exact CRLF backup, explicit restoration and stage cleanup. The new Rust test exercises both synthetic interruption points. All 118 Rust tests, 19 independent suites and unchanged native editor/form regression binaries passed against the current engine. No new dependencies. No production files used.
+
+## dev.26: process-interruption qualification
+
+The guarded private local replacement engine now has deterministic actual child-process termination tests. Test-only pause points stop an isolated Rust test child after candidate staging, after verified backup and final source check immediately before replacement, immediately after rename, and after directory synchronization. The parent waits for the boundary acknowledgement, terminates only that owned child and verifies SIGKILL, exact on-disk bytes, expected backup presence and release of the advisory directory lock. No pause hook is compiled into the normal release build.
+
+| Boundary | Source after termination | Original backup | Stage residue |
+| --- | --- | --- | --- |
+| Candidate synced, before backup | Original | Absent | One candidate |
+| Verified backup, before rename | Original | Exact original | One candidate |
+| Rename, before directory sync | Replacement | Exact original | None |
+| Directory synced, before final readback | Replacement | Exact original | None |
+
+Each case also successfully performs a subsequent explicitly guarded transaction against the observed revision with a fresh backup destination, preserving any previously published backup. The disposable test fixture is removed by its owning test after verification. The production engine does not automatically discover, publish, or delete interrupted staging files. Such residue can contain plaintext candidate bytes; inspect and manage it explicitly in the trusted private directory. An uncertain operation must be reconciled against actual source and backup bytes before retry or restoration.
+
+Local evidence: four controlled SIGKILL cases on ext4, 119 Rust tests, strict formatting and Clippy, release build, 19 independent verification suites, and unchanged native editor/form regression against the new engine. These are process-interruption tests while the operating system remains running, not simulated or actual power-loss durability, arbitrary filesystem fault injection, hostile path resistance, universal CAS, ACL/xattr preservation or shared-storage qualification. Native in-place save remains gated; the release behavior is unchanged apart from version.
