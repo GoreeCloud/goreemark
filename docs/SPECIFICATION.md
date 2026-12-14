@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate, not a stable specification |
-| Internal document revision | rev.11 |
+| Internal document revision | rev.12 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:34:59+00:00 |
+| Last edited | 2026-12-14T11:30:28+00:00 |
 
 ## Encoding and selection
 UTF-8, maximum 256 KiB; reject invalid UTF-8 and C0/C1 control characters except TAB, CR and LF. Preserve original bytes, including CRLF, without normalization. A first line exactly equal to `<!-- goreemark:0.1 -->` (LF/CRLF or EOF) opts into profile 0.1; any other first line beginning `<!-- goreemark:` is rejected. Otherwise interpret as CommonMark (no extensions). The marker is not rendered. Source is partitioned into ordered UTF-8 byte spans; a parent-linked semantic event index complements those spans. This is not yet a full typed, editable concrete syntax tree.
@@ -138,3 +138,6 @@ Use tools/check_commonmark.py with the external 0.31.2 spec.json (John MacFarlan
 
 ## Native local form host (dev.11)
 Versioned bounded JSON-lines form-host bridge and a native Qt Quick 6.12.0 Linux development host for five typed controls, calculation results, transactional rollback and reset. See docs/HOST.md for build, protocol, trust boundary and test instructions. Inert HTML export unchanged; full rich document rendering, authenticated/encrypted graphical opening, state persistence, platform qualification and release remain outstanding.
+
+## Native structured viewer (dev.12)
+Bounded source-order typed presentation, plain source and verified GMDX with explicit signed mode, normalized embedded PNG, native visual components and independent form navigation. See VIEWER.md for scope, trust, protocol and test limitations. Rich inline rendering, encrypted graphical opening and full viewer/editor qualification remain open.
