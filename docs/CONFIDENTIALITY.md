@@ -24,3 +24,6 @@ Use an independently approved recovery recipient in addition to primary only whe
 
 ## Qualification
 Pinned age 0.13.0 MIT OR Apache-2.0 (legacy compatibility feature, default features disabled) and zeroize 1.9.2; established library cryptography. OSV query of all 194 exact locked registry versions found one informational unmaintained advisory RUSTSEC-2026-0374 for basic-toml 0.1.10, through i18n-config and proc-macro localization dependencies, not a reported exploitable vulnerability. No patched basic-toml version in advisory; upstream dependency replacement and independent security review remain release gates. No production secrets or data were used; independent age CLI 1.1.1 fixture package obtained from signed Ubuntu package index and checksum checked, extracted without installation. No new release artifact or production deployment.
+
+## Native viewer fidelity and encrypted opening (dev.13)
+Typed inline runs support bold, italic, strike-through and inline code, with escaped fixed native markup. Explicit encrypted and signed-encrypted native opening reuse bounded age and SSHSIG admission; no plaintext file created by the viewer, no unsigned fallback in authenticated mode. See docs/VIEWER.md. Full editor, broader fidelity, platform key lifecycle, MIPS and release qualification remain open.
