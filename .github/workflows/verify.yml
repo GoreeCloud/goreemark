@@ -79,3 +79,5 @@ jobs:
         run: python3 tools/check_stage_recovery.py target/release/goreemark
       - name: Explicit persistent revision catalog
         run: python3 tools/check_catalog.py target/release/goreemark
+      - name: Confidential revision catalog interoperability
+        run: python3 tools/check_encrypted_catalog.py target/release/goreemark "$RUNNER_TEMP/age-interop/usr/bin/age" "$RUNNER_TEMP/age-interop/usr/bin/age-keygen"

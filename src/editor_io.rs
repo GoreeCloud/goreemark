@@ -956,20 +956,23 @@ pub fn replace_local_with_receipt(
 
 const MAX_CATALOG: usize = 32 * 1024;
 const MAX_CATALOG_ENTRIES: usize = 32;
-fn catalog_filename(name: &str) -> bool {
+fn catalog_filename(name: &str, encrypted: bool) -> bool {
     name.len() <= 255
-        && name.ends_with(".gmdrev")
+        && name.ends_with(if encrypted { ".gmdrev.age" } else { ".gmdrev" })
         && !name.contains(['/', '\\'])
         && !name.chars().any(char::is_control)
 }
-fn catalog_directory(path: &Path) -> Result<(File, u32), String> {
+fn catalog_directory(path: &Path, encrypted: bool) -> Result<(File, u32), String> {
     use std::os::unix::fs::MetadataExt;
     let parent = path.parent().ok_or("missing catalog directory")?;
     if !parent.is_absolute()
         || fs::canonicalize(parent).ok().as_deref() != Some(parent)
-        || path.extension().and_then(|v| v.to_str()) != Some("gmdcat")
+        || !path
+            .file_name()
+            .and_then(|v| v.to_str())
+            .is_some_and(|n| n.ends_with(if encrypted { ".gmdcat.age" } else { ".gmdcat" }))
     {
-        return Err("require canonical absolute .gmdcat path".into());
+        return Err("require canonical absolute catalog path of selected type".into());
     }
     let directory = File::open(parent).map_err(|_| "cannot open catalog directory")?;
     let m = directory
@@ -983,7 +986,7 @@ fn catalog_directory(path: &Path) -> Result<(File, u32), String> {
 }
 fn catalog_entry(path: &Path, owner: u32) -> Result<Value, String> {
     let name = receipt_name(path)?;
-    if !catalog_filename(name) {
+    if !catalog_filename(name, false) {
         return Err("catalog accepts explicitly selected plaintext .gmdrev records only".into());
     }
     let raw = private_bytes(path, owner, MAX_REVISION_RECORD)?;
@@ -994,14 +997,14 @@ fn catalog_entry(path: &Path, owner: u32) -> Result<Value, String> {
         "revision":info["revision"],"bytes":info["bytes"],"lines":info["lines"],"newline":info["newline"]}),
     )
 }
-fn catalog_bytes(entries: &[Value]) -> Result<Vec<u8>, String> {
+fn catalog_bytes(entries: &[Value], encrypted: bool) -> Result<Vec<u8>, String> {
     if entries.is_empty() || entries.len() > MAX_CATALOG_ENTRIES {
         return Err("catalog requires 1 to 32 entries".into());
     }
     let mut last: Option<&str> = None;
     for entry in entries {
         let name = entry["name"].as_str().ok_or("missing catalog filename")?;
-        if !catalog_filename(name)
+        if !catalog_filename(name, encrypted)
             || last.is_some_and(|p| p >= name)
             || !["file_sha256", "parent", "revision"]
                 .iter()
@@ -1019,8 +1022,14 @@ fn catalog_bytes(entries: &[Value]) -> Result<Vec<u8>, String> {
         }
         last = Some(name);
     }
-    let mut value = json!({"version":1,"kind":"goreemark-revision-catalog","entries":entries});
-    let raw = serde_json::to_vec(&value).map_err(|_| "catalog encoding failed")?;
+    let kind = if encrypted {
+        "goreemark-encrypted-revision-catalog"
+    } else {
+        "goreemark-revision-catalog"
+    };
+    let mut value = json!({"version":1,"kind":kind,"entries":entries});
+    let raw =
+        zeroize::Zeroizing::new(serde_json::to_vec(&value).map_err(|_| "catalog encoding failed")?);
     value["catalog_sha256"] = json!(editor::revision(&raw));
     let raw = serde_json::to_vec(&value).map_err(|_| "catalog encoding failed")?;
     if raw.len() > MAX_CATALOG {
@@ -1030,17 +1039,20 @@ fn catalog_bytes(entries: &[Value]) -> Result<Vec<u8>, String> {
 }
 fn catalog_read(path: &Path, owner: u32) -> Result<Value, String> {
     let raw = private_bytes(path, owner, MAX_CATALOG)?;
-    let value: Value = serde_json::from_slice(&raw).map_err(|_| "invalid catalog")?;
+    decode_catalog(&raw, false)
+}
+fn decode_catalog(raw: &[u8], encrypted: bool) -> Result<Value, String> {
+    let value: Value = serde_json::from_slice(raw).map_err(|_| "invalid catalog")?;
     let entries = value["entries"]
         .as_array()
         .ok_or("missing catalog entries")?;
-    if catalog_bytes(entries)? != raw {
+    if zeroize::Zeroizing::new(catalog_bytes(entries, encrypted)?).as_slice() != raw {
         return Err("catalog integrity or canonical framing mismatch".into());
     }
     Ok(value)
 }
 pub fn create_revision_catalog(dest: &Path, records: &[&Path]) -> Result<Value, String> {
-    let (_directory, owner) = catalog_directory(dest)?;
+    let (_directory, owner) = catalog_directory(dest, false)?;
     if records.is_empty() || records.len() > MAX_CATALOG_ENTRIES {
         return Err("select 1 to 32 revision records".into());
     }
@@ -1053,7 +1065,7 @@ pub fn create_revision_catalog(dest: &Path, records: &[&Path]) -> Result<Value, 
         entries.push(catalog_entry(record, owner)?);
     }
     entries.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-    let raw = catalog_bytes(&entries)?;
+    let raw = catalog_bytes(&entries, false)?;
     publish(dest, &raw, MAX_CATALOG, || {
         for entry in &entries {
             let file = parent.join(entry["name"].as_str().ok_or("missing catalog filename")?);
@@ -1069,14 +1081,14 @@ pub fn create_revision_catalog(dest: &Path, records: &[&Path]) -> Result<Value, 
 }
 /// Metadata only; does not open any recorded revision.
 pub fn inspect_revision_catalog(path: &Path) -> Result<Value, String> {
-    let (_directory, owner) = catalog_directory(path)?;
+    let (_directory, owner) = catalog_directory(path, false)?;
     Ok(
         json!({"version":1,"catalog":catalog_read(path,owner)?,"records_verified":false,"ancestry_verified":false}),
     )
 }
 /// Explicitly verify all listed records against the inspected catalog digest.
 pub fn verify_revision_catalog(path: &Path, expected: &str) -> Result<Value, String> {
-    let (_directory, owner) = catalog_directory(path)?;
+    let (_directory, owner) = catalog_directory(path, false)?;
     let catalog = catalog_read(path, owner)?;
     if catalog["catalog_sha256"].as_str() != Some(expected) {
         return Err("catalog selection conflict".into());
@@ -1096,6 +1108,110 @@ pub fn verify_revision_catalog(path: &Path, expected: &str) -> Result<Value, Str
     }
     Ok(
         json!({"version":1,"catalog_sha256":expected,"records_verified":true,"count":entries.len(),"ancestry_verified":false}),
+    )
+}
+
+const MAX_ENCRYPTED_CATALOG: usize = MAX_CATALOG + 64 * 1024;
+const MAX_ENCRYPTED_RECORD: usize = MAX_REVISION_RECORD + 64 * 1024;
+fn encrypted_catalog_entry(
+    path: &Path,
+    owner: u32,
+    identity: &crate::confidential::Identity,
+) -> Result<Value, String> {
+    let name = receipt_name(path)?;
+    if !catalog_filename(name, true) {
+        return Err("select encrypted .gmdrev.age records only".into());
+    }
+    let raw = private_bytes(path, owner, MAX_ENCRYPTED_RECORD)?;
+    let decrypted = crate::confidential::decrypt_payload(&raw, identity, MAX_REVISION_RECORD)
+        .map_err(|e| e.to_string())?;
+    let record = decode_revision(&decrypted)?;
+    let info = inspect_record(&record)?;
+    Ok(
+        json!({"name":name,"file_sha256":editor::revision(&raw),"parent":info["parent"],
+        "revision":info["revision"],"bytes":info["bytes"],"lines":info["lines"],"newline":info["newline"]}),
+    )
+}
+fn encrypted_catalog_read(
+    path: &Path,
+    owner: u32,
+    identity: &crate::confidential::Identity,
+) -> Result<Value, String> {
+    let raw = private_bytes(path, owner, MAX_ENCRYPTED_CATALOG)?;
+    let decrypted = crate::confidential::decrypt_payload(&raw, identity, MAX_CATALOG)
+        .map_err(|e| e.to_string())?;
+    decode_catalog(&decrypted, true)
+}
+/// Encrypt a canonical manifest of encrypted revision records; never stage plaintext.
+pub fn create_encrypted_catalog(
+    dest: &Path,
+    records: &[&Path],
+    record_identity: &crate::confidential::Identity,
+    recipient: &str,
+) -> Result<Value, String> {
+    let (_directory, owner) = catalog_directory(dest, true)?;
+    if records.is_empty() || records.len() > MAX_CATALOG_ENTRIES {
+        return Err("select 1 to 32 encrypted records".into());
+    }
+    let parent = dest.parent().ok_or("missing catalog directory")?;
+    let mut entries = Vec::new();
+    for record in records {
+        if record.parent() != Some(parent) {
+            return Err("select same-directory encrypted records".into());
+        }
+        entries.push(encrypted_catalog_entry(record, owner, record_identity)?);
+    }
+    entries.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    let raw = zeroize::Zeroizing::new(catalog_bytes(&entries, true)?);
+    let envelope = crate::confidential::encrypt_payload(&raw, &[recipient], MAX_CATALOG)
+        .map_err(|e| e.to_string())?;
+    publish(dest, &envelope, MAX_ENCRYPTED_CATALOG, || {
+        for entry in &entries {
+            let file = parent.join(entry["name"].as_str().ok_or("missing catalog filename")?);
+            let bytes = private_bytes(&file, owner, MAX_ENCRYPTED_RECORD)?;
+            if entry["file_sha256"].as_str() != Some(&editor::revision(&bytes)) {
+                return Err("selected encrypted record changed before publication".into());
+            }
+        }
+        Ok(())
+    })?;
+    Ok(json!({"version":1,"saved":true,"encrypted":true,"ancestry_verified":false}))
+}
+pub fn inspect_encrypted_catalog(
+    path: &Path,
+    identity: &crate::confidential::Identity,
+) -> Result<Value, String> {
+    let (_directory, owner) = catalog_directory(path, true)?;
+    Ok(
+        json!({"version":1,"encrypted":true,"catalog":encrypted_catalog_read(path,owner,identity)?,"records_verified":false,"ancestry_verified":false}),
+    )
+}
+pub fn verify_encrypted_catalog(
+    path: &Path,
+    expected: &str,
+    catalog_identity: &crate::confidential::Identity,
+    record_identity: &crate::confidential::Identity,
+) -> Result<Value, String> {
+    let (_directory, owner) = catalog_directory(path, true)?;
+    let catalog = encrypted_catalog_read(path, owner, catalog_identity)?;
+    if catalog["catalog_sha256"].as_str() != Some(expected) {
+        return Err("catalog selection conflict".into());
+    }
+    let parent = path.parent().ok_or("missing catalog directory")?;
+    let entries = catalog["entries"]
+        .as_array()
+        .ok_or("missing catalog entries")?;
+    for entry in entries {
+        let file = parent.join(entry["name"].as_str().ok_or("missing catalog filename")?);
+        if encrypted_catalog_entry(&file, owner, record_identity)? != *entry {
+            return Err("encrypted catalog record mismatch".into());
+        }
+    }
+    if encrypted_catalog_read(path, owner, catalog_identity)? != catalog {
+        return Err("catalog changed during verification".into());
+    }
+    Ok(
+        json!({"version":1,"encrypted":true,"catalog_sha256":expected,"records_verified":true,"count":entries.len(),"ancestry_verified":false}),
     )
 }
 
