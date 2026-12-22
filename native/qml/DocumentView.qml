@@ -4,6 +4,18 @@ import QtQuick.Layouts
 Pane {
  id: root
  required property var controller
+ // Only fixed markup assembled from escaped, typed text runs. No author tags,
+ // links, image sources, attributes, or author-supplied styles.
+ function styledRuns(runs) {
+  return runs.map(function(r) {
+   let t = r.text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;").replace(/\n/g,"<br/>")
+   if(r.code) t="<tt>"+t+"</tt>"
+   if(r.strike) t="<s>"+t+"</s>"
+   if(r.italic) t="<i>"+t+"</i>"
+   if(r.bold) t="<b>"+t+"</b>"
+   return t
+  }).join("")
+ }
  padding: 0
  background: Rectangle{color:"#F7F7F7"}
  ColumnLayout{
@@ -63,7 +75,10 @@ Pane {
       }
       Component{id:textView;Label{
        objectName:"text_"+block.index
-       text:block.item.text || "";textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere
+       readonly property bool styled: block.item.kind!=="code" && !!block.item.runs && block.item.runs.some(r=>r.bold||r.italic||r.strike||r.code)
+       text:styled?root.styledRuns(block.item.runs):(block.item.text || "")
+       textFormat:styled?Text.RichText:Text.PlainText;wrapMode:Text.WrapAnywhere
+       Accessible.name:block.item.text || ""
        font.pixelSize:block.item.kind==="heading"?24:16;font.bold:block.item.kind==="heading"
        font.family:block.item.kind==="code"?"monospace":Qt.application.font.family
       }}
