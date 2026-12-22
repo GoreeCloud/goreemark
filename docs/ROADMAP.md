@@ -85,3 +85,6 @@ Native literal source comparison with exact line alignment, added/removed marker
 
 ## dev.23 confidential revision history
 Explicit age-encrypted validated revision snapshots, metadata inspection, bounded comparison and deliberately selected plaintext new-copy export. See EDITOR.md. Native encrypted history UI and transactional replacement remain outstanding.
+
+## dev.24 native confidential history
+Native explicit encrypted revision snapshot, inspection, bounded visual comparison and confirmed plaintext new-copy export. See EDITOR.md. No implicit downgrade, automatic catalog or in-place replacement.
