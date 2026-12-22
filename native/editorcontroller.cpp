@@ -8,6 +8,7 @@
 #include <QUuid>
 #include <QCryptographicHash>
 namespace {
+bool replacement(const QString &op){return op=="editor-replace-local-with-receipt";}
 bool transactionRead(const QString &op){return op=="editor-read-save-receipt"||op=="editor-inspect-interrupted-save"||op=="editor-recover-stage-copy";}
 bool historyRead(const QString &op){return op.startsWith("editor-revision-inspect")||op.startsWith("editor-revision-diff")||op.startsWith("editor-revision-restore");}
 bool auxiliaryRead(const QString &op){return historyRead(op)||transactionRead(op);}
@@ -19,7 +20,7 @@ EditorController::EditorController(QObject *parent):QObject(parent){
  connect(&autoTimer,&QTimer::timeout,this,&EditorController::automaticTick);
  deadline.setSingleShot(true);deadline.setInterval(5000);
  debounce.setSingleShot(true);debounce.setInterval(250);
- connect(&debounce,&QTimer::timeout,this,[this]{if(loaded&&!running)launch("editor-preview");});
+ connect(&debounce,&QTimer::timeout,this,[this]{if(loaded&&!running&&!saveFence)launch("editor-preview");});
  connect(&deadline,&QTimer::timeout,this,[this]{stop("Engine timed out; inspect any requested copy before retry.");});
  connect(&process,&QProcess::readyReadStandardOutput,this,[this]{
   response+=process.readAllStandardOutput();
@@ -34,7 +35,7 @@ EditorController::EditorController(QObject *parent):QObject(parent){
   process.closeWriteChannel();
  });
  connect(&process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){
-  if(e==QProcess::FailedToStart){deadline.stop();running=false;if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
+  if(e==QProcess::FailedToStart){deadline.stop();running=false;if(replacement(operation)){fenceReplacement();emit changed();return;}if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
  });
  connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&EditorController::finish);
 }
@@ -46,7 +47,7 @@ void EditorController::start(const QString &binary,const QString &document){
 }
 void EditorController::update(const QString &text){
  if(!loaded||text==draft)return;
- draft=text;recoveryMessage.clear();validated=false;failure.clear();message="Draft changed; validating…";model.clear();emit changed();debounce.start();
+ draft=text;recoveryMessage.clear();validated=false;failure.clear();message=saveFence?"Draft changed; replacement unresolved. Preserve a recovery copy.":"Draft changed; validating…";model.clear();emit changed();if(!saveFence)debounce.start();
 }
 void EditorController::saveAs(const QString &destination){
  if(!valid())return;
@@ -167,6 +168,24 @@ void EditorController::recoverReceiptCopy(const QUrl &destination,bool useBackup
   parent.filePath(txnIntent.value(useBackup?"backup":"source").toString()),
   parent.filePath(txnIntent.value("stage").toString()),destination.toLocalFile()});
 }
+void EditorController::fenceReplacement(){
+ saveFence=true;validated=false;model.clear();debounce.stop();
+ if(automaticEnabled())stopAutomatic("Automatic recovery stopped: replacement outcome uncertain.");
+ failure="Replacement not confirmed. Preserve draft and inspect source, backup and receipt. Reopen only after reconciliation.";
+ message.clear();
+}
+void EditorController::replaceLocalConfirmed(const QUrl &backup,const QUrl &receipt,bool acknowledged){
+ if(!acknowledged||!valid()||!dirty())return;
+ const auto b=backup.toLocalFile(),r=receipt.toLocalFile();
+ const auto parent=QFileInfo(path).absolutePath();
+ if(!localUrl(backup)||!localUrl(receipt)||!QFileInfo(b).isAbsolute()||!QFileInfo(r).isAbsolute()
+ ||QFileInfo(b).absolutePath()!=parent||QFileInfo(r).absolutePath()!=parent
+ ||!b.endsWith(".gmd")||!r.endsWith(".gmdtxn")||b==path){
+  failure="Choose new backup and receipt in the document's private directory.";emit changed();return;
+ }
+ if(automaticEnabled())stopAutomatic("Automatic recovery stopped for revision change. Existing copies retained.");
+ debounce.stop();launch("editor-replace-local-with-receipt",b,{r});
+}
 void EditorController::snapshotUrl(const QUrl &destination){
  if(!valid())return;
  if(!localUrl(destination)||!QFileInfo(destination.toLocalFile()).isAbsolute()||!destination.toLocalFile().endsWith(".gmdrev")){
@@ -199,7 +218,7 @@ void EditorController::restoreEncrypted(const QString &recovery,const QString &i
  debounce.stop();launch("editor-recover-encrypted",recovery,{identity});
 }
 void EditorController::enableAutomatic(const QUrl &directory,const QString &recipients,int seconds){
- if(!loaded||running||automaticEnabled())return;
+ if(!loaded||running||automaticEnabled()||saveFence)return;
  const auto keys=validRecipients(recipients);
  if(!localUrl(directory)||!trustedDirectory(directory.toLocalFile())||keys.isEmpty()||seconds<10||seconds>300){
   autoMessage="Automatic recovery not enabled: choose a trusted local directory, valid recipients and 10–300 seconds.";emit changed();return;
@@ -237,7 +256,7 @@ void EditorController::launch(const QString &op,const QString &destination,const
  QStringList args;
  if(op.startsWith("editor-checkpoint"))args={op,revision,destination};
  else if(op.startsWith("editor-recover")||auxiliaryRead(op))args={op,destination};
- else {args={op,path};if(op!="editor-open")args<<revision;if(op=="editor-save-as"||op.startsWith("editor-revision-snapshot"))args<<destination;}
+ else {args={op,path};if(op!="editor-open")args<<revision;if(op=="editor-save-as"||replacement(op)||op.startsWith("editor-revision-snapshot"))args<<destination;}
  args.append(extra);
  QProcessEnvironment env;env.insert("LANG","C.UTF-8");process.setProcessEnvironment(env);
  process.setProgram(engine);process.setArguments(args);process.start();deadline.start();
@@ -248,6 +267,20 @@ void EditorController::stop(const QString &why){
 void EditorController::finish(int code,QProcess::ExitStatus exit){
  deadline.stop();running=false;response+=process.readAllStandardOutput();
  const bool automatic=autoOperation;autoOperation=false;
+ if(replacement(operation)){
+  process.setArguments({});
+  QJsonParseError err;const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();
+  auto bytes=pending.toUtf8();if(lineEnding=="CRLF")bytes.replace("\n","\r\n");
+  const auto next=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+  const bool good=!timedOut&&code==0&&exit==QProcess::NormalExit&&response.size()<=65536&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1
+    &&obj.value("saved").toBool()&&obj.value("backup_verified").toBool()&&obj.value("receipt_published").toBool()
+    &&obj.value("previous_revision").toString()==revision&&obj.value("revision").toString()==next&&next!=revision&&pending==draft;
+  response.clear();
+  if(!good){fenceReplacement();emit changed();return;}
+  revision=next;initial=pending;saved=pending;verified=pending;validated=true;
+  recoveryMessage.clear();message="Replacement, backup and receipt verified. Editing new revision.";
+  emit changed();return;
+ }
  if(transactionRead(operation)){
   process.setArguments({});
   QJsonParseError err;const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();

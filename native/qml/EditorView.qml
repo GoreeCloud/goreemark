@@ -11,6 +11,36 @@ Pane{
   onAccepted:controller.saveUrl(selectedFile)
  }
  FileDialog{
+  id:replacementBackup;title:"Choose new private backup";fileMode:FileDialog.SaveFile;nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd"
+  onAccepted:guardedSave.backup=selectedFile
+ }
+ FileDialog{
+  id:replacementReceipt;title:"Choose new private intent receipt";fileMode:FileDialog.SaveFile;nameFilters:["Save intent (*.gmdtxn)"];defaultSuffix:"gmdtxn"
+  onAccepted:guardedSave.receipt=selectedFile
+ }
+ Dialog{
+  id:guardedSave;objectName:"guardedSaveDialog";property url backup;property url receipt
+  title:"Experimental replace original";modal:true;anchors.centerIn:parent;width:Math.min(560,root.width-24);height:Math.min(550,root.height-24)
+  standardButtons:Dialog.Cancel
+  onClosed:{backup="";receipt="";replaceConsent.checked=false}
+  contentItem:ScrollView{
+   clip:true;contentWidth:availableWidth
+   ColumnLayout{
+    width:guardedSave.availableWidth
+    Label{text:"This replaces the original plaintext file. Use only a trusted private local directory with cooperating writers. Not for shared or synced storage. Inode, ACLs, extended attributes and power-loss behavior are not qualified.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Label{text:"Original: "+controller.documentPath;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;textFormat:Text.PlainText}
+    Button{text:"Choose new backup…";onClicked:replacementBackup.open()}
+    Label{text:guardedSave.backup.toString();wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;textFormat:Text.PlainText}
+    Button{text:"Choose new intent receipt…";onClicked:replacementReceipt.open()}
+    Label{text:guardedSave.receipt.toString();wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;textFormat:Text.PlainText}
+    CheckBox{id:replaceConsent;objectName:"replaceConsent";text:"I confirm private local replacement and plaintext backup.";Layout.fillWidth:true}
+    Button{objectName:"confirmGuardedSave";text:"Replace original with verified backup";Layout.fillWidth:true
+     enabled:replaceConsent.checked&&guardedSave.backup.toString()!==""&&guardedSave.receipt.toString()!==""&&controller.valid&&controller.dirty
+     onClicked:{controller.replaceLocalConfirmed(guardedSave.backup,guardedSave.receipt,replaceConsent.checked);guardedSave.close()}}
+   }
+  }
+ }
+ FileDialog{
   id:snapshotPicker;fileMode:FileDialog.SaveFile;nameFilters:["Revision snapshot (*.gmdrev)"];defaultSuffix:"gmdrev"
   onAccepted:{snapshotConfirm.chosen=selectedFile;snapshotConfirm.open()}
  }
@@ -241,13 +271,15 @@ Pane{
  ColumnLayout{
   anchors.fill:parent
   Label{text:"GoreeMark · source editor";font.pixelSize:24;font.bold:true;Layout.fillWidth:true}
-  Label{text:"Local draft. Save a new copy; the original is never overwritten. Plain recovery copies are unencrypted. Choose encrypted recovery for confidential drafts.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+  Label{text:"Local draft. Save copy preserves the original. Experimental replacement is separate and requires explicit confirmation. Plain recovery copies are unencrypted. Choose encrypted recovery for confidential drafts.";wrapMode:Text.Wrap;Layout.fillWidth:true}
   RowLayout{
    Button{text:"Undo";objectName:"undo";enabled:source.canUndo&&!controller.busy;onClicked:source.undo()}
    Button{text:"Redo";objectName:"redo";enabled:source.canRedo&&!controller.busy;onClicked:source.redo()}
    Button{text:"Save copy…";objectName:"save";enabled:controller.valid;onClicked:destination.open()}
    Button{text:"Revision…";objectName:"revisionSnapshot";enabled:controller.valid;onClicked:snapshotPicker.open()}
   }
+  Button{text:"Experimental replace original…";objectName:"guardedSave";enabled:controller.valid&&controller.dirty;onClicked:guardedSave.open()}
+  Label{visible:controller.replacementUncertain;text:"Replacement outcome uncertain. Saving is blocked for this session. Preserve a recovery copy and inspect the source, backup and receipt before reopening.";wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
   Button{text:"Encrypted revision…";enabled:controller.valid;onClicked:encryptedSnapshotPicker.open()}
   Button{text:"Interrupted save recovery…";objectName:"transactionRecovery";enabled:controller.openedSource&&!controller.busy;onClicked:transactionDialog.open()}
   Button{text:"Revision history…";objectName:"revisionHistory";enabled:controller.openedSource&&!controller.busy;onClicked:historyDialog.open()}
@@ -261,7 +293,7 @@ Pane{
    Button{text:"Restore encrypted…";objectName:"restoreEncrypted";enabled:controller.openedSource&&!controller.busy;onClicked:encryptedPicker.open()}
   }
   RowLayout{
-   Button{text:controller.automaticEnabled?"Stop automatic recovery":"Automatic recovery…";objectName:"automaticRecovery";enabled:controller.openedSource&&!controller.busy
+   Button{text:controller.automaticEnabled?"Stop automatic recovery":"Automatic recovery…";objectName:"automaticRecovery";enabled:controller.openedSource&&!controller.busy&&!controller.replacementUncertain
     onClicked:{if(controller.automaticEnabled)controller.disableAutomatic();else autoFolder.open()}}
    Label{text:controller.automaticEnabled?"On":"Off";Accessible.name:"Automatic encrypted recovery status";Layout.fillWidth:true}
   }

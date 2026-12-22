@@ -103,3 +103,6 @@ Explicit private new-copy recovery from selected receipt, original or backup, an
 
 ## dev.30 native interrupted-save recovery
 Explicit receipt inspection, observed byte states, selected original/backup basis and confirmed non-overwriting plaintext recovery copy. See EDITOR.md. No automatic replay, cleanup or in-place saving.
+
+## dev.31 experimental native guarded replacement
+Explicit private local replacement, verified backup and intent receipt, exact revision rebinding and persistent uncertain-outcome fence. Save copy remains default. See EDITOR.md. No production storage or power-loss qualification.
