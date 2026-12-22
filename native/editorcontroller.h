@@ -25,6 +25,9 @@ class EditorController final:public QObject{
  Q_PROPERTY(bool automaticEnabled READ automaticEnabled NOTIFY changed)
  Q_PROPERTY(int automaticCount READ automaticCount NOTIFY changed)
  Q_PROPERTY(QString automaticNotice READ automaticNotice NOTIFY changed)
+ Q_PROPERTY(QVariantMap catalog READ catalog NOTIFY changed)
+ Q_PROPERTY(bool catalogVerified READ catalogVerified NOTIFY changed)
+ Q_PROPERTY(QString catalogNotice READ catalogNotice NOTIFY changed)
  Q_PROPERTY(QVariantMap history READ history NOTIFY changed)
  Q_PROPERTY(QVariantMap comparison READ comparison NOTIFY changed)
  Q_PROPERTY(QString historyNotice READ historyNotice NOTIFY changed)
@@ -54,6 +57,9 @@ public:
  bool automaticEnabled()const{return autoTimer.isActive();}
  int automaticCount()const{return autoCount;}
  QString automaticNotice()const{return autoMessage;}
+ QVariantMap catalog()const{return catalogInfo;}
+ bool catalogVerified()const{return catalogMatches;}
+ QString catalogNotice()const{return catalogMessage;}
  QVariantMap history()const{return historyInfo;}
  QVariantMap comparison()const{return historyComparison;}
  QString historyNotice()const{return historyMessage;}
@@ -83,6 +89,10 @@ public:
  Q_INVOKABLE void compareEncryptedRevision(const QUrl &record,const QUrl &leftIdentity,const QUrl &rightIdentity);
  Q_INVOKABLE void exportEncryptedRevisionPlaintext(const QUrl &destination,const QUrl &identity);
  Q_INVOKABLE void clearHistory();
+ Q_INVOKABLE void clearCatalog();
+ Q_INVOKABLE void createCatalog(const QUrl &destination,const QVariantList &records);
+ Q_INVOKABLE void inspectCatalog(const QUrl &record);
+ Q_INVOKABLE void verifyCatalog();
  Q_INVOKABLE void readReceipt(const QUrl &receipt);
  Q_INVOKABLE void inspectReceiptFiles();
  Q_INVOKABLE void recoverReceiptCopy(const QUrl &destination,bool useBackup);
@@ -113,6 +123,10 @@ private:
  QVariantMap model,historyInfo,historyComparison;
  QString historyPath,historyMessage;
  bool discardHistoryResult=false;
+ QVariantMap catalogInfo;
+ QString catalogPath,catalogMessage;
+ QStringList catalogExpectedNames;
+ bool catalogMatches=false,discardCatalogResult=false;
  QVariantMap txnIntent,txnInspection;
  QString txnPath,txnMessage;
  bool discardTxnResult=false;
