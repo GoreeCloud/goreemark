@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:00:35+00:00 |
+| Last edited | 2026-12-13T10:18:01+00:00 |
 
 Cargo.lock pins crates.io registry checksums. Local package manifests inspected:
 - pulldown-cmark 0.13.6 and pulldown-cmark-escape 0.11.0 — MIT; https://github.com/raphlinus/pulldown-cmark
@@ -78,3 +78,57 @@ Direct additions: png 0.18.1 and base64 0.22.1, both MIT OR Apache-2.0. PNG is p
 | png | 0.18.1 | MIT OR Apache-2.0 |
 | simd-adler32 | 0.3.10 | MIT |
 | zlib-rs | 0.6.9 | Zlib |
+
+## dev.9 authentication dependencies
+Pinned ssh-key 0.7.0 (Apache-2.0 OR MIT), ed25519-dalek 3.0.0 (BSD-3-Clause), upstream RustCrypto SSH and dalek-cryptography curve25519-dalek; exact versions and checksums in Cargo.lock. Direct default features disabled. OSV querybatch returned zero matches for 99 locked registry packages. This is not comprehensive security or supply-chain certification. External OpenSSH signer tested independently; no binary redistribution. Newly locked versions (including optional/target-specific entries):
+
+| Crate | Version | Declared license |
+| --- | --- | --- |
+| aead | 0.6.1 | MIT OR Apache-2.0 |
+| aes | 0.9.4 | MIT OR Apache-2.0 |
+| aes-gcm | 0.11.1 | Apache-2.0 OR MIT |
+| autocfg | 1.5.1 | Apache-2.0 OR MIT |
+| base64ct | 1.8.3 | Apache-2.0 OR MIT |
+| block-buffer | 0.12.2 | MIT OR Apache-2.0 |
+| chacha20 | 0.10.2 | MIT OR Apache-2.0 |
+| cipher | 0.5.2 | MIT OR Apache-2.0 |
+| cmov | 0.5.4 | Apache-2.0 OR MIT |
+| const-oid | 0.10.3 | Apache-2.0 OR MIT |
+| cpubits | 0.1.1 | MIT OR Apache-2.0 |
+| cpufeatures | 0.3.2 | MIT OR Apache-2.0 |
+| crypto-common | 0.2.2 | MIT OR Apache-2.0 |
+| ctr | 0.10.1 | MIT OR Apache-2.0 |
+| ctutils | 0.4.9 | Apache-2.0 OR MIT |
+| curve25519-dalek | 5.1.0 | BSD-3-Clause |
+| curve25519-dalek-derive | 0.1.1 | MIT/Apache-2.0 |
+| der | 0.8.3 | Apache-2.0 OR MIT |
+| des | 0.9.0 | MIT OR Apache-2.0 |
+| digest | 0.11.3 | MIT OR Apache-2.0 |
+| ed25519 | 3.0.0 | Apache-2.0 OR MIT |
+| ed25519-dalek | 3.0.0 | BSD-3-Clause |
+| fiat-crypto | 0.3.0 | MIT OR Apache-2.0 OR BSD-1-Clause |
+| ghash | 0.6.0 | Apache-2.0 OR MIT |
+| hybrid-array | 0.4.16 | MIT OR Apache-2.0 |
+| inout | 0.2.6 | MIT OR Apache-2.0 |
+| keccak | 0.2.3 | Apache-2.0 OR MIT |
+| ml-dsa | 0.1.3 | Apache-2.0 OR MIT |
+| module-lattice | 0.2.7 | Apache-2.0 OR MIT |
+| num-traits | 0.2.19 | MIT OR Apache-2.0 |
+| pem-rfc7468 | 1.0.0 | Apache-2.0 OR MIT |
+| pkcs8 | 0.11.0 | Apache-2.0 OR MIT |
+| poly1305 | 0.9.1 | Apache-2.0 OR MIT |
+| polyval | 0.7.3 | Apache-2.0 OR MIT |
+| rand_core | 0.10.1 | MIT OR Apache-2.0 |
+| rustc_version | 0.4.1 | MIT OR Apache-2.0 |
+| semver | 1.0.28 | MIT OR Apache-2.0 |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 |
+| shake | 0.1.0 | MIT OR Apache-2.0 |
+| signature | 3.0.0 | Apache-2.0 OR MIT |
+| spki | 0.8.1 | Apache-2.0 OR MIT |
+| sponge-cursor | 0.1.0 | MIT OR Apache-2.0 |
+| ssh-cipher | 0.4.0 | Apache-2.0 OR MIT |
+| ssh-derive | 0.4.1 | Apache-2.0 OR MIT |
+| ssh-encoding | 0.4.1 | Apache-2.0 OR MIT |
+| ssh-key | 0.7.0 | Apache-2.0 OR MIT |
+| subtle | 2.6.1 | BSD-3-Clause |
+| universal-hash | 0.6.1 | MIT OR Apache-2.0 |

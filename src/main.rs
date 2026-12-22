@@ -190,10 +190,57 @@ fn reactive_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     }
 }
 
+fn authenticated_command(args: &[std::ffi::OsString]) -> Result<(), String> {
+    use goreemark::authentication::{
+        AuthenticatedPackage, TrustedKey, MAX_PUBLIC_KEY, MAX_SIGNATURE,
+    };
+    let command = args[0].to_str().ok_or("invalid command")?;
+    let count = if command == "package-auth-get" { 5 } else { 4 };
+    if args.len() != count {
+        return Err("usage: goreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY; package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY".into());
+    }
+    let archive = read_bounded(Path::new(&args[1]), package::MAX_ARCHIVE)?;
+    let signature = read_bounded(Path::new(&args[2]), MAX_SIGNATURE)?;
+    let public = read_bounded(Path::new(&args[3]), MAX_PUBLIC_KEY)?;
+    let trusted = TrustedKey::parse(&public).map_err(|e| e.to_string())?;
+    let verified =
+        AuthenticatedPackage::open(&archive, &signature, &trusted).map_err(|e| e.to_string())?;
+    let mut out = io::stdout().lock();
+    match command {
+        "package-auth-verify" => writeln!(
+            out,
+            "authenticated gmdx:1 (signer {})",
+            verified.signer_fingerprint()
+        ),
+        "package-auth-render" => out.write_all(
+            verified
+                .package()
+                .render_html()
+                .map_err(|e| e.to_string())?
+                .as_bytes(),
+        ),
+        "package-auth-get" => out.write_all(
+            verified
+                .package()
+                .get(args[4].to_str().ok_or("invalid entry name")?)
+                .map_err(|e| e.to_string())?,
+        ),
+        _ => return Err("unknown authentication command".into()),
+    }
+    .map_err(|_| "output failed".into())
+}
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
+        matches!(
+            s,
+            "package-auth-verify" | "package-auth-render" | "package-auth-get"
+        )
+    }) {
+        return authenticated_command(&args);
+    }
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)");
+        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {
