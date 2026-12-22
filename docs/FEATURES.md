@@ -124,3 +124,6 @@ Native creation, metadata inspection and explicit record verification for encryp
 
 ## dev.37 stable document identity
 Optional random document ID in the metadata header, with explicit assign, renew and remove commands. Revision inspection and comparison report it. Never added automatically; not proof of origin. See docs/SPECIFICATION.md and docs/EDITOR.md.
+
+## dev.38 signed revision history
+Verify a detached OpenSSH signature on one plaintext revision record, or an ordered history of signed records whose recorded parents link. Trust comes only from public keys the user supplies. Unsigned history still works and stays labeled as not authenticated. See docs/AUTHENTICATION.md.

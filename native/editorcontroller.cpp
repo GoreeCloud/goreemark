@@ -86,6 +86,15 @@ void EditorController::inspectRevision(const QUrl &record){
  historyPath=record.toLocalFile();historyMessage="Inspecting selected revision…";
  debounce.stop();launch("editor-revision-inspect",historyPath);
 }
+void EditorController::inspectSignedRevision(const QUrl &record,const QUrl &signature,const QUrl &trustedKey){
+ if(!loaded||running)return;
+ clearHistory();
+ if(!localUrl(record)||!localUrl(signature)||!localUrl(trustedKey)||!trustedFile(record.toLocalFile())||!record.toLocalFile().endsWith(".gmdrev")||!trustedFile(signature.toLocalFile())||!trustedFile(trustedKey.toLocalFile())){
+  historyMessage="Choose a local .gmdrev record, its signature and a public key you trust.";emit changed();return;
+ }
+ historyPath=record.toLocalFile();historyMessage="Verifying revision signature…";debounce.stop();
+ launch("editor-revision-inspect-signed",historyPath,{signature.toLocalFile(),trustedKey.toLocalFile()});
+}
 void EditorController::compareRevision(const QUrl &record){
  if(!loaded||running||historyInfo.isEmpty()||historyInfo.value("encrypted").toBool())return;
  historyComparison.clear();
@@ -429,8 +438,10 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   process.setArguments({});
   const bool good=code==0&&exit==QProcess::NormalExit&&response.size()<=6*1024*1024&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1;
   const auto expected=historyInfo.value("revision").toString();
-  if(good&&operation.startsWith("editor-revision-inspect")&&(obj.value("encrypted").toBool()==operation.endsWith("-encrypted"))&&digestValid(obj.value("revision").toString())&&digestValid(obj.value("parent").toString())&&obj.value("bytes").isDouble()&&obj.value("lines").isDouble()&&(obj.value("newline").toString()=="LF"||obj.value("newline").toString()=="CRLF")){
-   historyInfo=obj.toVariantMap();historyMessage=obj.value("encrypted").toBool()?"Encrypted revision validated. Sender not authenticated.":"Selected revision validated. Plaintext record; not authenticated.";
+  const bool signedRead=operation.endsWith("-signed");
+  const bool signer=signedRead?QRegularExpression("^SHA256:[A-Za-z0-9+/]{43}$").match(obj.value("signer").toString()).hasMatch()&&obj.value("ancestry_verified").isBool()&&!obj.value("ancestry_verified").toBool():!obj.contains("signer");
+  if(good&&operation.startsWith("editor-revision-inspect")&&obj.value("signature_verified").toBool()==signedRead&&signer&&(obj.value("encrypted").toBool()==operation.endsWith("-encrypted"))&&digestValid(obj.value("revision").toString())&&digestValid(obj.value("parent").toString())&&obj.value("bytes").isDouble()&&obj.value("lines").isDouble()&&(obj.value("newline").toString()=="LF"||obj.value("newline").toString()=="CRLF")){
+   historyInfo=obj.toVariantMap();historyMessage=signedRead?"Signature verified with the key you selected. The recorded parent is a signed claim, not a checked link.":obj.value("encrypted").toBool()?"Encrypted revision validated. Sender not authenticated.":"Selected revision validated. Plaintext record; not authenticated.";
   }else if(good&&operation.startsWith("editor-revision-diff")&&(obj.value("encrypted").toBool()==operation.endsWith("-encrypted"))&&obj.value("left_revision").toString()==expected&&digestValid(obj.value("right_revision").toString())&&obj.value("identical").isBool()&&obj.value("left_changed_lines").isDouble()&&obj.value("right_changed_lines").isDouble()&&obj.value("rows").isArray()&&(obj.value("detail").toString()=="complete"||obj.value("detail").toString()=="summary-only")){
    historyComparison=obj.toVariantMap();historyMessage="Comparison verified. Unchanged outer lines omitted; large changes show summary only.";
   }else if(good&&operation.startsWith("editor-revision-restore")&&(obj.value("plaintext").toBool()==operation.endsWith("-plaintext"))&&obj.value("restored").toBool()&&obj.value("revision").toString()==expected){

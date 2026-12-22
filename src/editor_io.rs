@@ -319,6 +319,66 @@ pub fn snapshot_revision(
 pub fn inspect_revision(path: &Path) -> Result<Value, String> {
     inspect_record(&read_revision(path)?)
 }
+const MAX_SIGNED_HISTORY: usize = 32;
+/// Detached signature bytes and the key the caller has chosen to trust for them.
+pub struct RevisionSignature {
+    pub signature: Vec<u8>,
+    pub trusted: crate::authentication::TrustedKey,
+}
+/// Verify the signature before decoding, then use only the verified bytes.
+fn read_signed_revision(path: &Path, proof: &RevisionSignature) -> Result<Value, String> {
+    if path.extension().and_then(|x| x.to_str()) != Some("gmdrev") {
+        return Err("expected .gmdrev record".into());
+    }
+    let bytes = read_limit(path, MAX_REVISION_RECORD)?;
+    crate::authentication::verify_detached(
+        &bytes,
+        &proof.signature,
+        &proof.trusted,
+        crate::authentication::REVISION_NAMESPACE,
+    )
+    .map_err(|e| e.to_string())?;
+    decode_revision(&bytes)
+}
+/// One signed record. Its recorded parent is a signed claim, not a checked link.
+pub fn inspect_revision_signed(path: &Path, proof: &RevisionSignature) -> Result<Value, String> {
+    let mut result = inspect_record(&read_signed_revision(path, proof)?)?;
+    result["signature_verified"] = json!(true);
+    result["signer"] = json!(proof.trusted.fingerprint());
+    result["ancestry_verified"] = json!(false);
+    Ok(result)
+}
+/// Every record signed by its supplied key, oldest first, each naming the
+/// previous revision as its parent. Omitted, newer or parallel records and
+/// signing times cannot be detected from the supplied files.
+pub fn verify_signed_history(records: &[(&Path, RevisionSignature)]) -> Result<Value, String> {
+    if records.is_empty() || records.len() > MAX_SIGNED_HISTORY {
+        return Err("select 1 to 32 signed revisions, oldest first".into());
+    }
+    let mut entries: Vec<Value> = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for (path, proof) in records {
+        let record = read_signed_revision(path, proof)?;
+        if !seen.insert(record["record_sha256"].to_string()) {
+            return Err("signed revision selected more than once".into());
+        }
+        let info = inspect_record(&record)?;
+        if let Some(previous) = entries.last() {
+            if info["parent"] != previous["revision"] {
+                return Err("signed revisions do not link in the supplied order".into());
+            }
+            if info["document_id"] != previous["document_id"] {
+                return Err("signed revisions name different documents".into());
+            }
+        }
+        entries.push(json!({"revision":info["revision"],"parent":info["parent"],
+            "document_id":info["document_id"],"signer":proof.trusted.fingerprint()}));
+    }
+    Ok(
+        json!({"version":1,"count":entries.len(),"entries":entries,"signatures_verified":true,
+        "links_verified":true,"completeness_verified":false,"time_verified":false}),
+    )
+}
 /// The identity travels inside the exact recorded source; the record format is unchanged.
 fn record_document(record: &Value) -> Result<Option<String>, String> {
     let source = record["source"].as_str().ok_or("missing source")?;
