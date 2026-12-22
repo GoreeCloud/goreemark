@@ -247,3 +247,105 @@ pub fn recover_encrypted(
         .map_err(|e| e.to_string())?;
     decode_recovery(&record)
 }
+
+// Explicit revision records are valid source snapshots, not recovery drafts.
+// The parent digest is a recorded association, not an authenticated chain.
+const MAX_REVISION_RECORD: usize = 2 * 1024 * 1024;
+fn revision_record(parent: &str, source: &[u8]) -> Result<Vec<u8>, String> {
+    if !revision_valid(parent) || source.len() > MAX_SOURCE {
+        return Err("invalid revision record bounds".into());
+    }
+    let revision = editor::revision(source);
+    editor::prepare(source, &revision, source).map_err(|e| e.to_string())?;
+    normalized(source)?;
+    let text = std::str::from_utf8(source).map_err(|_| "invalid revision source")?;
+    let mut record = json!({
+        "version": 1, "kind": "goreemark-revision", "parent": parent,
+        "revision": revision, "source": text
+    });
+    let canonical = serde_json::to_vec(&record).map_err(|_| "revision encoding failed")?;
+    record["record_sha256"] = json!(editor::revision(&canonical));
+    let result = serde_json::to_vec(&record).map_err(|_| "revision encoding failed")?;
+    if result.len() > MAX_REVISION_RECORD {
+        return Err("revision record too large".into());
+    }
+    Ok(result)
+}
+fn read_revision(path: &Path) -> Result<Value, String> {
+    if path.extension().and_then(|x| x.to_str()) != Some("gmdrev") {
+        return Err("expected .gmdrev record".into());
+    }
+    let bytes = read_limit(path, MAX_REVISION_RECORD)?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid revision record")?;
+    let parent = value["parent"].as_str().ok_or("missing parent revision")?;
+    let source = value["source"].as_str().ok_or("missing revision source")?;
+    if revision_record(parent, source.as_bytes())? != bytes {
+        return Err("revision integrity or canonical framing mismatch".into());
+    }
+    Ok(value)
+}
+pub fn snapshot_revision(
+    original: &Path,
+    expected: &str,
+    draft: &[u8],
+    dest: &Path,
+) -> Result<Value, String> {
+    if !dest.is_absolute() || dest.extension().and_then(|x| x.to_str()) != Some("gmdrev") {
+        return Err("choose a new absolute .gmdrev path".into());
+    }
+    let encoded = prepare_gui(&read(original)?, expected, draft)?;
+    let record = revision_record(expected, encoded.as_bytes())?;
+    publish(dest, &record, MAX_REVISION_RECORD, || {
+        if editor::revision(&read(original)?) != expected {
+            return Err("source revision conflict".into());
+        }
+        Ok(())
+    })?;
+    Ok(
+        json!({"version":1,"saved":true,"parent":expected,"revision":editor::revision(encoded.as_bytes())}),
+    )
+}
+pub fn inspect_revision(path: &Path) -> Result<Value, String> {
+    let record = read_revision(path)?;
+    let source = record["source"].as_str().ok_or("missing source")?;
+    let (_, crlf) = normalized(source.as_bytes())?;
+    Ok(
+        json!({"version":1,"parent":record["parent"],"revision":record["revision"],
+       "bytes":source.len(),"lines":source.lines().count(),"newline":if crlf{"CRLF"}else{"LF"}}),
+    )
+}
+/// A linear-time summary of one changed line span, not a minimal diff.
+/// Compare exact line slices, including terminators. No source text in response.
+pub fn compare_revisions(left: &Path, right: &Path) -> Result<Value, String> {
+    let a = read_revision(left)?;
+    let b = read_revision(right)?;
+    let x = a["source"].as_str().ok_or("missing source")?;
+    let y = b["source"].as_str().ok_or("missing source")?;
+    let xs: Vec<_> = x.split_inclusive('\n').collect();
+    let ys: Vec<_> = y.split_inclusive('\n').collect();
+    let prefix = xs.iter().zip(&ys).take_while(|(l, r)| l == r).count();
+    let suffix = xs[prefix..]
+        .iter()
+        .rev()
+        .zip(ys[prefix..].iter().rev())
+        .take_while(|(l, r)| l == r)
+        .count();
+    Ok(
+        json!({"version":1,"identical":x==y,"left_revision":a["revision"],
+      "right_revision":b["revision"],"same_recorded_parent":a["parent"]==b["parent"],
+      "common_prefix_lines":prefix,"common_suffix_lines":suffix,
+      "left_changed_lines":xs.len()-prefix-suffix,"right_changed_lines":ys.len()-prefix-suffix}),
+    )
+}
+pub fn restore_revision(path: &Path, expected: &str, dest: &Path) -> Result<Value, String> {
+    if !dest.is_absolute() || dest.extension().and_then(|x| x.to_str()) != Some("gmd") {
+        return Err("choose a new absolute .gmd destination".into());
+    }
+    let record = read_revision(path)?;
+    let source = record["source"].as_str().ok_or("missing source")?;
+    if record["revision"].as_str() != Some(expected) {
+        return Err("selected snapshot revision conflict".into());
+    }
+    publish(dest, source.as_bytes(), MAX_SOURCE, || Ok(()))?;
+    Ok(json!({"version":1,"restored":true,"revision":expected}))
+}

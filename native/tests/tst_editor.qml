@@ -69,6 +69,20 @@ Item{
     verify(!editorController.valid)
    }
    source.text=changed;waitValid()
+   if(snapshotPath!==""){
+    let snapshot=findChild(window,"snapshotConfirm")
+    snapshot.chosen="file://"+snapshotPath
+    snapshot.open();tryVerify(()=>snapshot.visible)
+    snapshot.accept()
+    tryVerify(()=>!editorController.busy&&editorController.status.includes("Revision snapshot verified"),10000)
+    verify(editorController.dirty)
+    verify(editorController.valid)
+    compare(source.text,changed)
+    editorController.snapshotUrl("file://"+snapshotPath)
+    tryVerify(()=>!editorController.busy&&editorController.error.includes("Copy not confirmed"),10000)
+    verify(editorController.dirty)
+    verify(editorController.valid)
+   }
    window.close();tryVerify(()=>findChild(window,"closePrompt").visible)
    verify(window.visible)
    findChild(window,"closePrompt").close()

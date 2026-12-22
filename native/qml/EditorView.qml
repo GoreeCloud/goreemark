@@ -11,6 +11,18 @@ Pane{
   onAccepted:controller.saveUrl(selectedFile)
  }
  FileDialog{
+  id:snapshotPicker;fileMode:FileDialog.SaveFile;nameFilters:["Revision snapshot (*.gmdrev)"];defaultSuffix:"gmdrev"
+  onAccepted:{snapshotConfirm.chosen=selectedFile;snapshotConfirm.open()}
+ }
+ Dialog{
+  id:snapshotConfirm;objectName:"snapshotConfirm";property url chosen
+  title:"Save plaintext revision snapshot?";modal:true;anchors.centerIn:parent;width:Math.min(420,root.width-24);height:250
+  standardButtons:Dialog.Ok|Dialog.Cancel
+  contentItem:Label{text:"Create a new validated revision record containing unencrypted document text. Use a trusted private directory. The original and existing copies are not overwritten.";wrapMode:Text.Wrap}
+  onAccepted:controller.snapshotUrl(chosen)
+  onClosed:chosen=""
+ }
+ FileDialog{
   id:checkpointPicker;fileMode:FileDialog.SaveFile;nameFilters:["Recovery copy (*.gmdrecover)"];defaultSuffix:"gmdrecover"
   onAccepted:controller.checkpointUrl(selectedFile)
  }
@@ -88,6 +100,7 @@ Pane{
    Button{text:"Undo";objectName:"undo";enabled:source.canUndo&&!controller.busy;onClicked:source.undo()}
    Button{text:"Redo";objectName:"redo";enabled:source.canRedo&&!controller.busy;onClicked:source.redo()}
    Button{text:"Save copy…";objectName:"save";enabled:controller.valid;onClicked:destination.open()}
+   Button{text:"Revision…";objectName:"revisionSnapshot";enabled:controller.valid;onClicked:snapshotPicker.open()}
   }
   RowLayout{
    Button{text:"Plain recovery…";enabled:controller.openedSource&&!controller.busy&&controller.dirty;onClicked:checkpointPicker.open()}

@@ -56,6 +56,7 @@ public:
  Q_INVOKABLE void restoreEncryptedUrl(const QUrl &recovery,const QUrl &identity);
  Q_INVOKABLE void enableAutomatic(const QUrl &directory,const QString &recipients,int seconds);
  Q_INVOKABLE void disableAutomatic();
+ Q_INVOKABLE void snapshotUrl(const QUrl &destination);
  Q_INVOKABLE void selectForm(int){}
 signals:
  void changed();
