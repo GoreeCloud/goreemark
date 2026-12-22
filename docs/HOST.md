@@ -41,3 +41,15 @@ Bounded source-order typed presentation, plain source and verified GMDX with exp
 
 ## Native viewer fidelity and encrypted opening (dev.13)
 Typed inline runs support bold, italic, strike-through and inline code, with escaped fixed native markup. Explicit encrypted and signed-encrypted native opening reuse bounded age and SSHSIG admission; no plaintext file created by the viewer, no unsigned fallback in authenticated mode. See docs/VIEWER.md. Full editor, broader fidelity, platform key lifecycle, MIPS and release qualification remain open.
+
+## Hosted native checks
+
+The `native` job in .github/workflows/verify.yml installs Qt 6.12.0, builds the form host, viewer and editor with warnings as errors, and runs every native suite on each pull request and each push to main. It runs beside the `verify` job.
+
+aqtinstall and its dependencies are locked by version and hash in tools/ci-qt-requirements.txt. aqtinstall checks each Qt archive against the checksum published by the Qt project; the repository does not hold separate Qt archive hashes. Tests use Xvfb, software rendering and disposable synthetic fixtures. They do not cover assistive technology, real file choosers, GPU rendering or physical devices.
+
+Run the form and all five viewer modes locally with:
+
+```sh
+python3 tools/check_native_viewer.py ENGINE QT_FORM_HOST_TEST_BINARY AGE_KEYGEN
+```
