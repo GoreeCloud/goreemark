@@ -1,0 +1,259 @@
+//! Bounded source-order presentation model for trusted native hosts.
+//! No document-authored URLs, markup, scripts or filesystem operations.
+use crate::{host::Host, package::Package, visual::Visual, Component, Document, Error};
+use pulldown_cmark::{Event, Tag, TagEnd};
+use serde_json::{json, Value as Json};
+
+pub const MAX_BLOCKS: usize = 2048;
+pub const MAX_MODEL: usize = 4 * 1024 * 1024;
+pub const MAX_MEDIA: usize = 2 * 1024 * 1024;
+
+fn push(blocks: &mut Vec<Json>, block: Json) -> Result<(), Error> {
+    if blocks.len() >= MAX_BLOCKS {
+        return Err(Error::OutputLimit);
+    }
+    blocks.push(block);
+    Ok(())
+}
+fn flush(blocks: &mut Vec<Json>, text: &mut String, kind: &str) -> Result<(), Error> {
+    if !text.trim().is_empty() {
+        push(blocks, json!({"kind":kind,"text":std::mem::take(text)}))?;
+    } else {
+        text.clear();
+    }
+    Ok(())
+}
+fn visual(v: &Visual, form: &mut usize) -> Json {
+    match v {
+        Visual::Form(f) => {
+            *form += 1;
+            json!({"kind":"form","title":f.title(),"index":*form})
+        }
+        Visual::Table {
+            title,
+            headers,
+            rows,
+        } => json!({"kind":"table","title":title,"headers":headers,"rows":rows}),
+        Visual::BarChart { title, bars } => {
+            json!({"kind":"chart","title":title,"bars":bars.iter().map(|b|json!({"label":b.label,"value":b.value})).collect::<Vec<_>>()})
+        }
+        Visual::Progress { label, value, max } => {
+            json!({"kind":"progress","title":label,"value":value,"max":max})
+        }
+        Visual::Quiz {
+            question,
+            choices,
+            answer,
+            explanation,
+        } => {
+            json!({"kind":"quiz","title":question,"choices":choices,"answer":answer,"explanation":explanation})
+        }
+        Visual::Layout(l) => {
+            json!({"kind":"layout","title":l.title,"mode":format!("{:?}",l.mode),"tracks":l.tracks.map(|t|match t{crate::layout::Tracks::Two=>2,crate::layout::Tracks::Three=>3,crate::layout::Tracks::Four=>4}).unwrap_or(1),"panels":l.panels.iter().map(|p|json!({"title":p.title,"paragraphs":p.paragraphs})).collect::<Vec<_>>()})
+        }
+        Visual::Image {
+            resource,
+            alt,
+            caption,
+        } => json!({"kind":"image","resource":resource,"alt":alt,"caption":caption}),
+    }
+}
+pub fn model(doc: &Document<'_>, package: Option<&Package>) -> Result<Json, Error> {
+    // A package context may only supply media for the exact admitted document.
+    if package.is_some_and(|p| p.document() != doc.source().as_bytes()) {
+        return Err(Error::InvalidStructure);
+    }
+    let mut blocks = Vec::new();
+    let mut text = String::new();
+    let mut kind = "text";
+    let mut form = 0;
+    let mut skip = false;
+    let mut media_bytes = 0usize;
+    for (event, span) in doc.parser().into_offset_iter() {
+        let start = doc.body_offset + span.start;
+        if skip {
+            if matches!(event, Event::End(TagEnd::CodeBlock)) {
+                skip = false;
+            }
+            continue;
+        }
+        if matches!(event, Event::Start(Tag::CodeBlock(_))) {
+            if let Some(b) = doc.components().iter().find(|b| b.span.start == start) {
+                flush(&mut blocks, &mut text, kind)?;
+                kind = "text";
+                let value = if let Some(v) = doc.visuals().iter().find(|v| v.span.start == start) {
+                    let mut value = visual(&v.value, &mut form);
+                    if let (Visual::Image { resource, .. }, Some(p)) = (&v.value, package) {
+                        let bytes = p
+                            .get(&format!("resources/{resource}"))
+                            .map_err(|_| Error::InvalidMedia(crate::media::MediaError::Missing))?;
+                        let image = crate::media::admit(bytes).map_err(Error::InvalidMedia)?;
+                        let (width, height, encoded) = image.native_data();
+                        media_bytes = media_bytes
+                            .checked_add(encoded.len())
+                            .ok_or(Error::OutputLimit)?;
+                        if media_bytes > MAX_MEDIA {
+                            return Err(Error::OutputLimit);
+                        }
+                        value["data"] = json!(encoded);
+                        value["width"] = json!(width);
+                        value["height"] = json!(height);
+                    }
+                    value
+                } else if let Some(c) = doc.calculations().iter().find(|c| c.span.start == start) {
+                    json!({"kind":"calculation","title":"Calculated results","values":c.values.iter().map(ToString::to_string).collect::<Vec<_>>()})
+                } else {
+                    // Capture normalized fence body through parser events below instead of
+                    // reinterpreting source as markup.
+                    kind = match b.kind {
+                        Component::Note => "note",
+                        Component::Tip => "tip",
+                        Component::Warning => "warning",
+                        Component::Details => "details",
+                        _ => "code",
+                    };
+                    continue;
+                };
+                push(&mut blocks, value)?;
+                skip = true;
+                continue;
+            }
+        }
+        match event {
+            Event::Start(Tag::Heading { .. }) => {
+                flush(&mut blocks, &mut text, kind)?;
+                kind = "heading";
+            }
+            Event::Start(Tag::CodeBlock(_)) => {
+                flush(&mut blocks, &mut text, kind)?;
+                kind = "code";
+            }
+            Event::Start(Tag::Item) => {
+                flush(&mut blocks, &mut text, kind)?;
+                kind = "text";
+                text.push_str("• ");
+            }
+            Event::Start(Tag::Image { .. }) => text.push_str("[Image: "),
+            Event::End(TagEnd::Image) => text.push(']'),
+            Event::Text(s)
+            | Event::Code(s)
+            | Event::InlineMath(s)
+            | Event::DisplayMath(s)
+            | Event::Html(s)
+            | Event::InlineHtml(s) => text.push_str(&s),
+            Event::TaskListMarker(b) => text.push_str(if b { "[x] " } else { "[ ] " }),
+            Event::FootnoteReference(s) => {
+                text.push('[');
+                text.push_str(&s);
+                text.push(']');
+            }
+            Event::SoftBreak | Event::HardBreak => text.push('\n'),
+            Event::Rule => {
+                flush(&mut blocks, &mut text, kind)?;
+                push(&mut blocks, json!({"kind":"rule"}))?;
+            }
+            Event::End(TagEnd::TableCell) => text.push_str(" | "),
+            Event::End(TagEnd::TableRow | TagEnd::TableHead) => {
+                flush(&mut blocks, &mut text, kind)?;
+                kind = "text";
+            }
+            Event::End(
+                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock | TagEnd::Item,
+            ) => {
+                flush(&mut blocks, &mut text, kind)?;
+                kind = "text";
+            }
+            _ => {}
+        }
+    }
+    flush(&mut blocks, &mut text, kind)?;
+    let result = json!({"blocks":blocks,"form_count":form,"profile":format!("{:?}",doc.profile())});
+    if serde_json::to_vec(&result)
+        .map_err(|_| Error::OutputLimit)?
+        .len()
+        > MAX_MODEL
+    {
+        return Err(Error::OutputLimit);
+    }
+    Ok(result)
+}
+
+/// All sessions share the one immutable, admitted document snapshot.
+pub struct Viewer<'a> {
+    model: Json,
+    forms: Vec<Host<'a>>,
+    selected: Option<usize>,
+}
+impl<'a> Viewer<'a> {
+    pub fn new(doc: &'a Document<'_>, package: Option<&Package>) -> Result<Self, Error> {
+        let model = model(doc, package)?;
+        let forms = doc
+            .visuals()
+            .iter()
+            .filter_map(|v| match &v.value {
+                Visual::Form(f) => Some(Host::new(f)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        Ok(Self {
+            model,
+            forms,
+            selected: None,
+        })
+    }
+    fn empty(&self, error: Option<&str>) -> Json {
+        json!({"version":1,"ok":error.is_none(),"error":error,"values":{},"outputs":[],"schema":{},"selected":0})
+    }
+    pub fn initial(&self) -> Json {
+        let mut r = self.empty(None);
+        r["document"] = self.model.clone();
+        r
+    }
+    pub fn request(&mut self, bytes: &[u8]) -> Option<Json> {
+        if bytes.len() > crate::host::MAX_REQUEST {
+            return Some(self.status(Some("request exceeds byte limit")));
+        }
+        let Ok(Json::Object(obj)) = serde_json::from_slice::<Json>(bytes) else {
+            return Some(self.status(Some("invalid request")));
+        };
+        if obj.get("op").and_then(Json::as_str) == Some("select") && obj.len() == 2 {
+            let index = obj
+                .get("index")
+                .and_then(Json::as_u64)
+                .and_then(|i| usize::try_from(i).ok());
+            match index {
+                Some(0) => {
+                    self.selected = None;
+                    return Some(self.empty(None));
+                }
+                Some(i) if i <= self.forms.len() => {
+                    self.selected = Some(i - 1);
+                    return Some(self.status(None));
+                }
+                _ => return Some(self.status(Some("form not found"))),
+            }
+        }
+        if obj.len() == 1 && obj.get("op").and_then(Json::as_str) == Some("quit") {
+            return None;
+        }
+        if let Some(i) = self.selected {
+            let mut response = self.forms[i].request(bytes)?;
+            response["selected"] = json!(i + 1);
+            return Some(response);
+        }
+        Some(self.status(Some("select a form first")))
+    }
+    fn status(&self, error: Option<&str>) -> Json {
+        if let Some(i) = self.selected {
+            let mut r = self.forms[i].initial();
+            r["selected"] = json!(i + 1);
+            if let Some(e) = error {
+                r["ok"] = json!(false);
+                r["error"] = json!(e);
+            }
+            r
+        } else {
+            self.empty(error)
+        }
+    }
+}

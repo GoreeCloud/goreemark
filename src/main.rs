@@ -363,8 +363,98 @@ fn host_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     }
 }
 
+fn viewer_command(args: &[std::ffi::OsString]) -> Result<(), String> {
+    use goreemark::{
+        authentication::{AuthenticatedPackage, TrustedKey, MAX_PUBLIC_KEY, MAX_SIGNATURE},
+        host::MAX_REQUEST,
+        viewer::{Viewer, MAX_MODEL},
+    };
+    use std::io::BufRead;
+    let mode = args
+        .first()
+        .and_then(|x| x.to_str())
+        .ok_or("invalid viewer mode")?;
+    if args.len() != if mode == "viewer-auth-host" { 4 } else { 2 } {
+        return Err("usage: viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY".into());
+    }
+    let bytes = read_bounded(
+        Path::new(&args[1]),
+        if mode == "viewer-host" {
+            MAX_SOURCE
+        } else {
+            package::MAX_ARCHIVE
+        },
+    )?;
+    let unsigned;
+    let signed;
+    let (package, trust) = match mode {
+        "viewer-host" => (None, "Local source (not authenticated)".to_owned()),
+        "viewer-package-host" => {
+            unsigned = Package::open(&bytes).map_err(|e| e.to_string())?;
+            (
+                Some(&unsigned),
+                "Package integrity only (not authenticated)".to_owned(),
+            )
+        }
+        "viewer-auth-host" => {
+            let sig = read_bounded(Path::new(&args[2]), MAX_SIGNATURE)?;
+            let public = read_bounded(Path::new(&args[3]), MAX_PUBLIC_KEY)?;
+            let key = TrustedKey::parse(&public).map_err(|e| e.to_string())?;
+            signed = AuthenticatedPackage::open(&bytes, &sig, &key).map_err(|e| e.to_string())?;
+            (
+                Some(signed.package()),
+                format!("Authenticated signer {}", signed.signer_fingerprint()),
+            )
+        }
+        _ => return Err("invalid viewer mode".into()),
+    };
+    let doc = Document::parse(package.map_or(bytes.as_slice(), Package::document))
+        .map_err(|e| e.to_string())?;
+    let mut viewer = Viewer::new(&doc, package).map_err(|e| e.to_string())?;
+    let mut first = viewer.initial();
+    first["trust"] = serde_json::json!(trust);
+    let mut out = io::stdout().lock();
+    let mut input = io::stdin().lock();
+    fn emit(out: &mut impl Write, value: &serde_json::Value) -> Result<(), String> {
+        let bytes = serde_json::to_vec(value).map_err(|_| "serialization failed")?;
+        if bytes.len() + 1 > MAX_MODEL {
+            return Err("viewer response exceeds limit".into());
+        }
+        out.write_all(&bytes)
+            .and_then(|_| out.write_all(b"\n"))
+            .and_then(|_| out.flush())
+            .map_err(|_| "output failed".into())
+    }
+    emit(&mut out, &first)?;
+    loop {
+        let mut line = Vec::new();
+        let count = (&mut input)
+            .take((MAX_REQUEST + 1) as u64)
+            .read_until(b'\n', &mut line)
+            .map_err(|_| "input failed")?;
+        if count == 0 {
+            return Ok(());
+        }
+        if count > MAX_REQUEST || line.last() != Some(&b'\n') {
+            return Err("invalid request length or framing".into());
+        }
+        match viewer.request(&line) {
+            Some(r) => emit(&mut out, &r)?,
+            None => return Ok(()),
+        }
+    }
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
+        matches!(
+            s,
+            "viewer-host" | "viewer-package-host" | "viewer-auth-host"
+        )
+    }) {
+        return viewer_command(&args);
+    }
     if args.first().is_some_and(|s| s == "form-host") {
         return host_command(&args);
     }
@@ -389,7 +479,7 @@ fn run() -> Result<(), String> {
         return authenticated_command(&args);
     }
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)");
+        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)\ngoreemark form-host FILE FORM (versioned JSON lines over stdin/stdout)\ngoreemark viewer-host FILE | viewer-package-host FILE | viewer-auth-host FILE SIGNATURE TRUSTED_PUBLIC_KEY");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {

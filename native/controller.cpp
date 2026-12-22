@@ -4,7 +4,7 @@
 #include <QJsonArray>
 #include <QProcessEnvironment>
 
-namespace { constexpr qsizetype MaxResponse=128*1024; }
+namespace { constexpr qsizetype MaxResponse=4*1024*1024; }
 Controller::Controller(QObject *parent):QObject(parent){
  timer.setSingleShot(true);
  timer.setInterval(5000);
@@ -20,8 +20,15 @@ Controller::~Controller(){
  if(process.state()!=QProcess::NotRunning){process.kill();process.waitForFinished(1000);}
 }
 void Controller::start(const QString &engine,const QString &document,const QString &form){
+ launch(engine,{QStringLiteral("form-host"),document,form});
+}
+void Controller::startViewer(const QString &engine,const QStringList &args){
+ m_viewer=true;launch(engine,args);
+}
+void Controller::launch(const QString &engine,const QStringList &args){
  if(m_busy||m_ready||m_failed)return;
- QFileInfo executable(engine),source(document);
+ if(args.size()<2){fail(QStringLiteral("Invalid document request."));return;}
+ QFileInfo executable(engine),source(args[1]);
  if(!executable.isAbsolute()||!executable.isFile()||!executable.isExecutable()||!source.isAbsolute()||!source.isFile()||source.isSymLink()){
   fail(QStringLiteral("Choose an absolute trusted engine and regular document path."));return;
  }
@@ -30,14 +37,14 @@ void Controller::start(const QString &engine,const QString &document,const QStri
  environment.insert(QStringLiteral("LANG"),QStringLiteral("C.UTF-8"));
  process.setProcessEnvironment(environment);
  process.setProgram(engine);
- process.setArguments({QStringLiteral("form-host"),document,form});
+ process.setArguments(args);
  process.start();
  timer.start();
 }
 void Controller::fail(const QString &message){
  if(m_failed)return;
  m_failed=true;m_ready=false;m_busy=false;m_error=message;timer.stop();buffer.clear();
- m_schema.clear();m_values.clear();m_outputs.clear();emit schemaChanged();
+ m_schema.clear();m_values.clear();m_outputs.clear();m_document.clear();m_trust.clear();m_selected=0;emit schemaChanged();emit documentChanged();
  if(process.state()!=QProcess::NotRunning)process.kill();
  emit changed();
 }
@@ -52,11 +59,12 @@ void Controller::send(const QJsonObject &request){
 void Controller::setValue(const QString &name,const QString &value){
  send({{"op","set"},{"name",name},{"value",value}});
 }
+void Controller::selectForm(int index){send({{"op","select"},{"index",index}});}
 void Controller::reset(){send({{"op","reset"}});}
 void Controller::receive(){
  if(m_failed){process.readAllStandardOutput();return;}
  buffer+=process.readAllStandardOutput();
- if(buffer.size()>MaxResponse){fail(QStringLiteral("Engine response exceeds limit."));return;}
+ if(buffer.size()>(m_viewer?MaxResponse:128*1024)){fail(QStringLiteral("Engine response exceeds limit."));return;}
  const auto end=buffer.indexOf('\n');
  if(end<0)return;
  if(!m_busy||end!=buffer.size()-1){fail(QStringLiteral("Unexpected engine response."));return;}
@@ -69,9 +77,15 @@ void Controller::receive(){
   fail(QStringLiteral("Invalid engine response."));return;
  }
  const bool initial=!m_ready;
- if(initial)m_schema=o.value("schema").toObject().toVariantMap();
+ if(m_viewer && initial){
+  if(!o.value("document").isObject()||!o.value("trust").isString()){fail(QStringLiteral("Invalid document response."));return;}
+  m_document=o.value("document").toObject().toVariantMap();m_trust=o.value("trust").toString();
+ }
+ bool newSchema=o.value("schema").isObject()&&(initial||m_viewer);
+ if(newSchema)m_schema=o.value("schema").toObject().toVariantMap();
+ if(m_viewer)m_selected=o.value("selected").toInt();
  m_values=o.value("values").toObject().toVariantMap();
  m_outputs=o.value("outputs").toArray().toVariantList();
  m_error=o.value("ok").toBool()?QString():o.value("error").toString(QStringLiteral("Update rejected."));
- m_ready=true;m_busy=false;timer.stop();if(initial)emit schemaChanged();emit changed();
+ m_ready=true;m_busy=false;timer.stop();if(newSchema)emit schemaChanged();if(initial&&m_viewer)emit documentChanged();emit changed();
 }

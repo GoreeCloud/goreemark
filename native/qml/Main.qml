@@ -5,5 +5,7 @@ ApplicationWindow {
  minimumWidth: 320; minimumHeight: 360
  visible: true
  title: "GoreeMark • Local form"
- FormView { anchors.fill: parent; controller: formController }
+ Loader { anchors.fill: parent; sourceComponent: viewerMode ? viewer : form }
+ Component{id:viewer;DocumentView{controller:formController}}
+ Component{id:form;FormView{controller:formController}}
 }

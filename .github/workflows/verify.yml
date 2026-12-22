@@ -49,3 +49,5 @@ jobs:
           python3 tools/check_confidential.py target/release/goreemark "$RUNNER_TEMP/age-interop/usr/bin/age" "$RUNNER_TEMP/age-interop/usr/bin/age-keygen"
       - name: Native form host protocol
         run: python3 tools/check_host.py target/release/goreemark
+      - name: Native structured viewer protocol
+        run: python3 tools/check_viewer.py target/release/goreemark
