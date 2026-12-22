@@ -74,6 +74,47 @@ Pane{
   }
  }
  FileDialog{
+  id:receiptPicker;fileMode:FileDialog.OpenFile;nameFilters:["Save intent (*.gmdtxn)"]
+  onAccepted:controller.readReceipt(selectedFile)
+ }
+ FileDialog{
+  id:recoveredPicker;fileMode:FileDialog.SaveFile;nameFilters:["Plaintext GoreeMark (*.gmd)"];defaultSuffix:"gmd"
+  onAccepted:{recoveryConfirm.chosen=selectedFile;recoveryConfirm.open()}
+ }
+ Dialog{
+  id:recoveryConfirm;objectName:"transactionConfirm";property url chosen;property bool useBackup:false
+  title:"Confirm plaintext recovery copy";modal:true;anchors.centerIn:parent;width:Math.min(430,root.width-24);height:Math.min(250,root.height-24)
+  standardButtons:Dialog.Ok|Dialog.Cancel
+  contentItem:Label{text:"Recover the validated candidate into a new private UNENCRYPTED document. The selected receipt, original, backup, stage and current draft are preserved. This is not a transaction replay.";wrapMode:Text.Wrap}
+  onAccepted:controller.recoverReceiptCopy(chosen,useBackup)
+  onClosed:chosen=""
+ }
+ Dialog{
+  id:transactionDialog;objectName:"transactionDialog";title:"Interrupted save recovery"
+  modal:true;anchors.centerIn:parent;width:Math.min(650,root.width-24);height:Math.min(650,root.height-24)
+  closePolicy:controller.busy?Popup.NoAutoClose:Popup.CloseOnEscape|Popup.CloseOnPressOutside
+  footer:DialogButtonBox{Button{text:"Close";enabled:!controller.busy;onClicked:transactionDialog.close()}}
+  onClosed:controller.clearTransaction()
+  contentItem:ScrollView{
+   clip:true;contentWidth:availableWidth
+   ColumnLayout{
+    width:transactionDialog.availableWidth
+    Label{text:"Select a trusted local save intent. An intent is not proof of completion. No automatic scanning, replacement or cleanup.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Button{text:"Read receipt…";enabled:!controller.busy;onClicked:receiptPicker.open()}
+    Label{objectName:"transactionNotice";text:controller.transactionNotice;wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
+    Label{objectName:"transactionDetails";visible:!!controller.transactionIntent.record_sha256;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText
+     text:controller.transactionIntent.record_sha256?"Source: "+controller.transactionIntent.source+"\nBackup: "+controller.transactionIntent.backup+"\nStage: "+controller.transactionIntent.stage+"\nOriginal SHA-256: "+controller.transactionIntent.before+"\nCandidate SHA-256: "+controller.transactionIntent.after+"\nReceipt SHA-256: "+controller.transactionIntent.record_sha256:""}
+    Button{objectName:"inspectTransaction";text:"Inspect these listed files";enabled:!!controller.transactionIntent.record_sha256&&!controller.busy;onClicked:controller.inspectReceiptFiles()}
+    Label{objectName:"transactionStates";visible:!!controller.transactionInspection.pattern;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText
+     text:controller.transactionInspection.pattern?"Source: "+controller.transactionInspection.source.state+"\nBackup: "+controller.transactionInspection.backup.state+"\nStage: "+controller.transactionInspection.stage.state:""}
+    Button{objectName:"recoverFromSource";text:"Recover new copy using original";enabled:!!controller.transactionInspection.stage&&controller.transactionInspection.stage.state==="candidate"&&controller.transactionInspection.source.state==="original"&&!controller.busy;Layout.fillWidth:true
+     onClicked:{recoveryConfirm.useBackup=false;recoveredPicker.open()}}
+    Button{objectName:"recoverFromBackup";text:"Recover new copy using backup";enabled:!!controller.transactionInspection.stage&&controller.transactionInspection.stage.state==="candidate"&&controller.transactionInspection.backup.state==="original"&&!controller.busy;Layout.fillWidth:true
+     onClicked:{recoveryConfirm.useBackup=true;recoveredPicker.open()}}
+   }
+  }
+ }
+ FileDialog{
   id:historyPicker;fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"]
   onAccepted:controller.inspectRevision(selectedFile)
  }
@@ -208,6 +249,7 @@ Pane{
    Button{text:"Revision…";objectName:"revisionSnapshot";enabled:controller.valid;onClicked:snapshotPicker.open()}
   }
   Button{text:"Encrypted revision…";enabled:controller.valid;onClicked:encryptedSnapshotPicker.open()}
+  Button{text:"Interrupted save recovery…";objectName:"transactionRecovery";enabled:controller.openedSource&&!controller.busy;onClicked:transactionDialog.open()}
   Button{text:"Revision history…";objectName:"revisionHistory";enabled:controller.openedSource&&!controller.busy;onClicked:historyDialog.open()}
   RowLayout{
    Button{text:"Plain recovery…";enabled:controller.openedSource&&!controller.busy&&controller.dirty;onClicked:checkpointPicker.open()}
