@@ -97,7 +97,7 @@ pub fn save_as(
     expected: &str,
     candidate: &[u8],
     dest: &Path,
-) -> Result<(), String> {
+) -> Result<Value, String> {
     if !dest.is_absolute() || dest.extension().and_then(|x| x.to_str()) != Some("gmd") {
         return Err("choose an absolute new .gmd destination".into());
     }
@@ -107,7 +107,10 @@ pub fn save_as(
             return Err("source revision conflict".into());
         }
         Ok(())
-    })
+    })?;
+    Ok(
+        json!({"version":1,"saved":true,"previous_revision":expected,"revision":editor::revision(encoded.as_bytes())}),
+    )
 }
 fn publish(
     dest: &Path,

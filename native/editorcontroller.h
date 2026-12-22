@@ -19,7 +19,7 @@ class EditorController final:public QObject{
  Q_PROPERTY(bool valid READ valid NOTIFY changed)
  Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
  Q_PROPERTY(bool replacementUncertain READ replacementUncertain NOTIFY changed)
- Q_PROPERTY(QString documentPath READ documentPath NOTIFY opened)
+ Q_PROPERTY(QString documentPath READ documentPath NOTIFY changed)
  Q_PROPERTY(QString currentRevision READ currentRevision NOTIFY changed)
  Q_PROPERTY(QString status READ status NOTIFY changed)
  Q_PROPERTY(bool automaticEnabled READ automaticEnabled NOTIFY changed)
@@ -107,6 +107,7 @@ private:
  QByteArray autoLastDigest;
  int autoCount=0;
  bool autoOperation=false;
+ QString pendingCopyPath;
  QString engine,path,initial,draft,saved,verified,pending,revision,operation,failure,message,recoveryMessage,lineEnding;
  QByteArray response;
  QVariantMap model,historyInfo,historyComparison;
