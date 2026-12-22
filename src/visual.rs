@@ -18,13 +18,18 @@ pub enum VisualError {
     Limit,
     Range,
     Duplicate,
+    Form(crate::reactive::FormError),
 }
 impl fmt::Display for VisualError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Self::Form(e) = self {
+            return write!(f, "{e}");
+        }
         f.write_str(match self {
             Self::Syntax => "invalid visual component syntax",
             Self::Limit => "visual component resource limit exceeded",
             Self::Range => "visual component value out of range",
+            Self::Form(_) => unreachable!(),
             Self::Duplicate => "duplicate visual component label",
         })
     }
@@ -38,6 +43,7 @@ pub struct Bar {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Visual {
+    Form(crate::reactive::Form),
     Layout(crate::layout::Layout),
     Table {
         title: String,
@@ -126,6 +132,9 @@ pub(crate) fn parse(kind: Component, input: &str) -> Result<Visual, VisualError>
     }
     let mut lines = input.lines();
     match kind {
+        Component::Form => crate::reactive::Form::parse(input)
+            .map(Visual::Form)
+            .map_err(VisualError::Form),
         Component::Columns | Component::Grid | Component::Card | Component::Section => {
             crate::layout::parse(kind, input).map(Visual::Layout)
         }
@@ -258,6 +267,7 @@ fn text(out: &mut Vec<Event<'_>>, s: impl Into<String>) {
 /// Every author-supplied string goes through the Markdown renderer's text escaping.
 pub(crate) fn render(value: &Visual, out: &mut Vec<Event<'_>>) {
     match value {
+        Visual::Form(form) => crate::reactive::render(form, out),
         Visual::Layout(value) => crate::layout::render(value, out),
         Visual::Table {
             title,

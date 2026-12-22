@@ -35,3 +35,5 @@ jobs:
         run: python3 tools/check_media.py target/release/goreemark
       - name: Declarative layout CLI and stylesheet CSP
         run: python3 tools/check_layout.py target/release/goreemark
+      - name: Reactive form CLI and transactional state
+        run: python3 tools/check_reactive.py target/release/goreemark
