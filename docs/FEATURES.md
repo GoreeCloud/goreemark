@@ -115,3 +115,6 @@ Explicit immutable private .gmdcat manifest of up to 32 selected plaintext revis
 
 ## dev.34 native revision catalog management
 Explicit native plaintext catalog creation, metadata display, separate listed-record verification and close-state clearing. See EDITOR.md. No automatic discovery, record mutation or authenticated ancestry.
+
+## dev.35 confidential revision catalogs
+Explicit age-encrypted .gmdcat.age for selected encrypted revision records, separate catalog and record identities, ciphertext pins, and explicit inspection/verification. See docs/EDITOR.md. No plaintext publication or authenticated ancestry claim.
