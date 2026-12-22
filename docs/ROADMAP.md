@@ -121,3 +121,6 @@ Explicit native plaintext catalog creation, metadata display, separate listed-re
 
 ## dev.35 confidential revision catalogs
 Explicit age-encrypted .gmdcat.age for selected encrypted revision records, separate catalog and record identities, ciphertext pins, and explicit inspection/verification. See docs/EDITOR.md. No plaintext publication or authenticated ancestry claim.
+
+## dev.36 native confidential revision catalogs
+Native creation, metadata inspection and explicit record verification for encrypted .gmdcat.age catalogs, with separate catalog and record identities that are not remembered. See docs/EDITOR.md. No plaintext output, automatic discovery or authenticated ancestry.

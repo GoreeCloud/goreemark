@@ -11,7 +11,7 @@ ApplicationWindow{
   if(controller.dirty&&!discardApproved){event.accepted=false;closePrompt.open()}
  }
  Dialog{
-  id:closePrompt;objectName:"closePrompt";title:"Unsaved changes";modal:true;anchors.centerIn:parent;width:Math.min(420,window.width-24)
+  id:closePrompt;objectName:"closePrompt";title:"Unsaved changes";modal:true;anchors.centerIn:parent;width:Math.min(420,window.width-24);height:Math.min(280,window.height-24)
   standardButtons:Dialog.Cancel
   contentItem:Label{text:"Your draft is not saved as a document. Keep editing to save a copy or create a recovery copy, or explicitly discard it.";wrapMode:Text.Wrap}
   footer:DialogButtonBox{

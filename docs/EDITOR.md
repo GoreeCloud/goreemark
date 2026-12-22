@@ -274,3 +274,23 @@ Choose 1–32 encrypted .gmdrev.age records in the same canonical private mode-0
 Inspection explicitly decrypts catalog metadata to stdout, without opening listed revisions. Protect that output; it includes sensitive filenames and revision digests. Verification separately decrypts the catalog, checks the expected manifest digest, and validates all listed encrypted records against exact ciphertext pins and metadata using the explicit record identity. No plaintext-record fallback, automatic discovery, plaintext file export, deletion, or authenticated ancestry claim. Serialized sensitive buffers use the existing zeroizing mechanisms where applicable; JSON objects, stdout, OS memory and external logging are not guaranteed erased. Encryption does not authenticate the sender. Noncooperating writer, key custody, filesystem and power-loss qualifications remain open.
 
 Independent age interoperability in both directions, separate identities, wrong/permissive identity denial, missing or changed records, ciphertext truncation/append/corruption, canonical framing and type confusion, duplicate/collision/path/link/lock denials and no plaintext publication passed with synthetic fixtures. Local 119 Rust tests, strict fmt/Clippy, release build, 24 independent suites, and eight existing native plaintext catalog/copy/guarded-save scenarios (24 Qt passes including setup/cleanup) passed. Native confidential catalog UI, multiple catalog recipients, per-record identity selection and authenticated history remain future work.
+
+## dev.36: native confidential revision catalogs
+
+The Revision catalogs panel now handles both catalog types. Plaintext and encrypted catalogs have separate actions, file filters and verification buttons, and one type is never accepted in place of the other.
+
+**Create encrypted catalog** requires 1–32 encrypted .gmdrev.age records, a new .gmdcat.age destination in the same private directory, one private identity that opens every selected record, and exactly one public age recipient for the catalog. The create button stays disabled until all four are supplied. Only ciphertext is written, and existing files are not overwritten. The engine returns a status without the manifest, so the panel does not display catalog contents after creation; inspect the new catalog with its identity to confirm that you can open it.
+
+**Inspect encrypted catalog** requires the catalog identity and displays decrypted filenames, digests and sizes as literal text. Listed records are not opened. **Verify all encrypted records** separately requires the catalog identity and the record identity, and checks every listed record against its ciphertext pin and metadata. Records are decrypted in engine memory for checking and are not displayed or saved.
+
+Identity selections are cleared whenever a dialog closes and must be chosen again for each operation. Identity paths are passed to the engine as process arguments, so other processes of the same user, and other local users where process listings are not restricted, can see the path during an operation; identity contents are never passed that way. Any failed, timed-out or mismatched reply clears displayed metadata and the verified state. The controller also rejects a well-formed reply of the wrong catalog type. Closing the panel clears it. This is ordinary state disposal, not protected-memory erasure. Encryption does not authenticate the sender, and neither catalog type authenticates ancestry or complete history.
+
+Run the native check with:
+
+```sh
+bash tools/check_native_encrypted_catalog.sh ENGINE QT_EDITOR_TEST_BINARY AGE_KEYGEN
+```
+
+The narrow-window check exposed an existing layout binding loop in the unsaved-changes prompt. The prompt now has a bounded height, and the check confirms that it opens with its discard action inside a 360-pixel window and keeps the draft when dismissed.
+
+It covers create cancellation and confirmation, input clearing, rendered rows, separate inspection and verification, swapped identities, a group-readable identity, malformed and wrong-type replies, an engine that can no longer start, a missing record, mixed record types, duplicates, invalid or multiple recipients, an existing destination, wrapping of the catalog actions in a 360-pixel window, and preservation of the draft, source and records. File selections are supplied programmatically. Manual file choosers, assistive technology, multiple catalog recipients, per-record identities, authenticated history, Android and storage or power-loss qualification remain outstanding.

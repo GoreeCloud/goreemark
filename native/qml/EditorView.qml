@@ -175,6 +175,68 @@ Pane{
    }
   }
  }
+ FileDialog{
+  id:encryptedCatalogPicker;fileMode:FileDialog.OpenFile;nameFilters:["Encrypted catalog (*.gmdcat.age)"]
+  onAccepted:{catalogKeys.mode="inspect";catalogKeys.record=selectedFile;catalogKeys.open()}
+ }
+ FileDialog{
+  id:encryptedCatalogRecords;fileMode:FileDialog.OpenFiles;nameFilters:["Encrypted revisions (*.gmdrev.age)"]
+  onAccepted:encryptedCatalogCreate.records=selectedFiles
+ }
+ FileDialog{
+  id:encryptedCatalogDestination;fileMode:FileDialog.SaveFile;nameFilters:["Encrypted catalog (*.gmdcat.age)"];defaultSuffix:"gmdcat.age"
+  onAccepted:encryptedCatalogCreate.destination=selectedFile
+ }
+ FileDialog{id:encryptedCatalogRecordKey;title:"Choose private identity for the selected records";fileMode:FileDialog.OpenFile;onAccepted:encryptedCatalogCreate.recordIdentity=selectedFile}
+ FileDialog{id:catalogKeyPicker;title:"Choose private identity for the catalog";fileMode:FileDialog.OpenFile;onAccepted:catalogKeys.catalogIdentity=selectedFile}
+ FileDialog{id:catalogRecordKeyPicker;title:"Choose private identity for the listed records";fileMode:FileDialog.OpenFile;onAccepted:catalogKeys.recordIdentity=selectedFile}
+ Dialog{
+  id:encryptedCatalogCreate;objectName:"encryptedCatalogCreate";property var records:[];property url destination;property url recordIdentity
+  title:"Create encrypted revision catalog";modal:true;anchors.centerIn:parent;width:Math.min(540,root.width-24);height:Math.min(560,root.height-24)
+  standardButtons:Dialog.Cancel
+  onClosed:{encryptedCatalogCreate.records=[];encryptedCatalogCreate.destination="";encryptedCatalogCreate.recordIdentity="";catalogRecipient.text=""}
+  contentItem:ScrollView{
+   clip:true;contentWidth:availableWidth
+   ColumnLayout{
+    width:encryptedCatalogCreate.availableWidth
+    Label{text:"Select 1–32 encrypted revision files and a new catalog in the same private local directory. One private identity must open every selected record. Only the encrypted catalog is written; no plaintext copy is created.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Button{text:"Select encrypted revisions…";onClicked:encryptedCatalogRecords.open()}
+    Repeater{model:encryptedCatalogCreate.records;delegate:Label{required property var modelData;text:modelData.toString();textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}}
+    Button{text:encryptedCatalogCreate.recordIdentity.toString()?"Record identity selected · change":"Choose private record identity…";onClicked:encryptedCatalogRecordKey.open()}
+    Label{id:catalogRecipientLabel;text:"Public age recipient for the catalog. Use one whose private identity you keep; without it the catalog cannot be opened.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    TextField{id:catalogRecipient;objectName:"catalogRecipient";placeholderText:"age1…";maximumLength:128;Layout.fillWidth:true;Accessible.name:"Public age recipient for the catalog";Accessible.description:catalogRecipientLabel.text}
+    Button{text:"Choose new encrypted catalog…";onClicked:encryptedCatalogDestination.open()}
+    Label{text:encryptedCatalogCreate.destination.toString();textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
+    Button{objectName:"confirmEncryptedCatalogCreate";text:"Create encrypted catalog"
+     enabled:encryptedCatalogCreate.records.length>0&&encryptedCatalogCreate.records.length<=32&&encryptedCatalogCreate.destination.toString()!==""&&encryptedCatalogCreate.recordIdentity.toString()!==""&&catalogRecipient.text.trim().length>0&&!controller.busy
+     onClicked:{controller.createEncryptedCatalog(encryptedCatalogCreate.destination,encryptedCatalogCreate.records,encryptedCatalogCreate.recordIdentity,catalogRecipient.text);encryptedCatalogCreate.close()}}
+   }
+  }
+ }
+ Dialog{
+  id:catalogKeys;objectName:"catalogKeys"
+  property string mode:"inspect";property url record;property url catalogIdentity;property url recordIdentity
+  title:mode==="verify"?"Verify encrypted records":"Inspect encrypted catalog"
+  modal:true;anchors.centerIn:parent;width:Math.min(430,root.width-24);height:Math.min(360,root.height-24)
+  standardButtons:Dialog.Cancel
+  onClosed:{catalogKeys.record="";catalogKeys.catalogIdentity="";catalogKeys.recordIdentity=""}
+  contentItem:ScrollView{
+   clip:true;contentWidth:availableWidth
+   ColumnLayout{
+    width:catalogKeys.availableWidth
+    Label{text:catalogKeys.mode==="verify"?"Select the catalog identity and the identity that opens the listed records. Records are decrypted in memory for checking and are not displayed or saved. Identities are not remembered.":"Select the private identity for this catalog. Decrypted filenames and revision digests are displayed locally; listed records are not opened. The identity is not remembered.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Button{text:catalogKeys.catalogIdentity.toString()?"Catalog identity selected · change":"Choose private catalog identity…";onClicked:catalogKeyPicker.open()}
+    Button{visible:catalogKeys.mode==="verify";text:catalogKeys.recordIdentity.toString()?"Record identity selected · change":"Choose private record identity…";onClicked:catalogRecordKeyPicker.open()}
+    Button{objectName:"confirmCatalogKeys";text:catalogKeys.mode==="verify"?"Decrypt and verify records":"Decrypt catalog metadata"
+     enabled:catalogKeys.catalogIdentity.toString()!==""&&(catalogKeys.mode!=="verify"||catalogKeys.recordIdentity.toString()!=="")&&!controller.busy
+     onClicked:{
+      if(catalogKeys.mode==="verify")controller.verifyEncryptedCatalog(catalogKeys.catalogIdentity,catalogKeys.recordIdentity)
+      else controller.inspectEncryptedCatalog(catalogKeys.record,catalogKeys.catalogIdentity)
+      catalogKeys.close()
+     }}
+   }
+  }
+ }
  Dialog{
   id:catalogDialog;objectName:"catalogDialog";title:"Revision catalogs"
   modal:true;anchors.centerIn:parent;width:Math.min(700,root.width-24);height:Math.min(650,root.height-24)
@@ -185,13 +247,16 @@ Pane{
    clip:true;contentWidth:availableWidth
    ColumnLayout{
     width:catalogDialog.availableWidth
-    Label{text:"Explicit private plaintext revision catalogs. Metadata inspection does not open listed records. Verification checks bytes at the time of the operation, not ancestry or complete history.";wrapMode:Text.Wrap;Layout.fillWidth:true}
-    RowLayout{
+    Label{text:"Explicit private revision catalogs. Plaintext catalogs list plaintext revisions; encrypted catalogs list encrypted revisions and need a private identity to open. Metadata inspection does not open listed records. Verification checks bytes at the time of the operation, not sender, ancestry or complete history.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Flow{
+     objectName:"catalogActions";Layout.fillWidth:true;spacing:6
      Button{text:"Create catalog…";objectName:"createCatalog";enabled:!controller.busy;onClicked:catalogCreate.open()}
      Button{text:"Inspect catalog…";enabled:!controller.busy;onClicked:catalogPicker.open()}
+     Button{text:"Create encrypted catalog…";objectName:"createEncryptedCatalog";enabled:!controller.busy;onClicked:encryptedCatalogCreate.open()}
+     Button{text:"Inspect encrypted catalog…";objectName:"inspectEncryptedCatalog";enabled:!controller.busy;onClicked:encryptedCatalogPicker.open()}
     }
     Label{objectName:"catalogStatus";text:controller.catalogNotice;wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
-    Label{visible:!!controller.catalog.catalog_sha256;text:"Catalog SHA-256: "+(controller.catalog.catalog_sha256||"");wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;textFormat:Text.PlainText}
+    Label{visible:!!controller.catalog.catalog_sha256;text:(controller.catalog.encrypted?"Encrypted catalog · manifest SHA-256: ":"Catalog SHA-256: ")+(controller.catalog.catalog_sha256||"");wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;textFormat:Text.PlainText}
     Repeater{
      objectName:"catalogRows";model:controller.catalog.entries||[]
      delegate:ColumnLayout{
@@ -200,7 +265,8 @@ Pane{
       Label{text:"Revision: "+modelData.revision+"\nRecorded parent: "+modelData.parent+"\nRecord SHA-256: "+modelData.file_sha256+"\n"+modelData.bytes+" bytes · "+modelData.lines+" lines · "+modelData.newline;textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
      }
     }
-    Button{objectName:"verifyCatalog";text:"Verify all listed records";enabled:!!controller.catalog.catalog_sha256&&!controller.busy;onClicked:controller.verifyCatalog()}
+    Button{objectName:"verifyCatalog";visible:!controller.catalog.encrypted;text:"Verify all listed records";enabled:!!controller.catalog.catalog_sha256&&!controller.catalog.encrypted&&!controller.busy;onClicked:controller.verifyCatalog()}
+    Button{objectName:"verifyEncryptedCatalog";visible:!!controller.catalog.encrypted;text:"Verify all encrypted records…";enabled:!!controller.catalog.catalog_sha256&&!!controller.catalog.encrypted&&!controller.busy;onClicked:{catalogKeys.mode="verify";catalogKeys.open()}}
     Label{visible:controller.catalogVerified;text:"Listed records matched during last verification. Reverify after changes.";wrapMode:Text.Wrap;Layout.fillWidth:true}
    }
   }
