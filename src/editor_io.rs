@@ -276,10 +276,13 @@ fn read_revision(path: &Path) -> Result<Value, String> {
         return Err("expected .gmdrev record".into());
     }
     let bytes = read_limit(path, MAX_REVISION_RECORD)?;
-    let value: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid revision record")?;
+    decode_revision(&bytes)
+}
+fn decode_revision(bytes: &[u8]) -> Result<Value, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "invalid revision record")?;
     let parent = value["parent"].as_str().ok_or("missing parent revision")?;
     let source = value["source"].as_str().ok_or("missing revision source")?;
-    if revision_record(parent, source.as_bytes())? != bytes {
+    if zeroize::Zeroizing::new(revision_record(parent, source.as_bytes())?).as_slice() != bytes {
         return Err("revision integrity or canonical framing mismatch".into());
     }
     Ok(value)
@@ -306,7 +309,9 @@ pub fn snapshot_revision(
     )
 }
 pub fn inspect_revision(path: &Path) -> Result<Value, String> {
-    let record = read_revision(path)?;
+    inspect_record(&read_revision(path)?)
+}
+fn inspect_record(record: &Value) -> Result<Value, String> {
     let source = record["source"].as_str().ok_or("missing source")?;
     let (_, crlf) = normalized(source.as_bytes())?;
     Ok(
@@ -353,8 +358,9 @@ pub fn restore_revision(path: &Path, expected: &str, dest: &Path) -> Result<Valu
 /// Explicit source-bearing comparison; no writes. Bound the quadratic work and
 /// the number of native rows; large changes retain the exact summary only.
 pub fn visual_diff(left: &Path, right: &Path) -> Result<Value, String> {
-    let a = read_revision(left)?;
-    let b = read_revision(right)?;
+    diff_records(&read_revision(left)?, &read_revision(right)?)
+}
+fn diff_records(a: &Value, b: &Value) -> Result<Value, String> {
     let x = a["source"].as_str().ok_or("missing source")?;
     let y = b["source"].as_str().ok_or("missing source")?;
     let xs: Vec<_> = x.split_inclusive('\n').collect();
@@ -422,4 +428,88 @@ pub fn visual_diff(left: &Path, right: &Path) -> Result<Value, String> {
     }
     result["rows"] = json!(rows);
     Ok(result)
+}
+
+fn encrypted_revision_path(path: &Path) -> bool {
+    path.is_absolute()
+        && path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with(".gmdrev.age"))
+}
+fn read_encrypted_revision(
+    path: &Path,
+    identity: &crate::confidential::Identity,
+) -> Result<Value, String> {
+    if !encrypted_revision_path(path) {
+        return Err("expected absolute .gmdrev.age record".into());
+    }
+    let envelope = read_limit(path, MAX_REVISION_RECORD + 64 * 1024)?;
+    let record = crate::confidential::decrypt_payload(&envelope, identity, MAX_REVISION_RECORD)
+        .map_err(|e| e.to_string())?;
+    decode_revision(&record)
+}
+pub fn snapshot_revision_encrypted(
+    original: &Path,
+    expected: &str,
+    draft: &[u8],
+    dest: &Path,
+    recipients: &[&str],
+) -> Result<Value, String> {
+    if !encrypted_revision_path(dest) {
+        return Err("choose a new absolute .gmdrev.age path".into());
+    }
+    let encoded = zeroize::Zeroizing::new(prepare_gui(&read(original)?, expected, draft)?);
+    let record = zeroize::Zeroizing::new(revision_record(expected, encoded.as_bytes())?);
+    let envelope = crate::confidential::encrypt_payload(&record, recipients, MAX_REVISION_RECORD)
+        .map_err(|e| e.to_string())?;
+    publish(dest, &envelope, MAX_REVISION_RECORD + 64 * 1024, || {
+        if editor::revision(&read(original)?) != expected {
+            return Err("source revision conflict".into());
+        }
+        Ok(())
+    })?;
+    Ok(
+        json!({"version":1,"saved":true,"encrypted":true,"parent":expected,"revision":editor::revision(encoded.as_bytes())}),
+    )
+}
+pub fn inspect_revision_encrypted(
+    path: &Path,
+    identity: &crate::confidential::Identity,
+) -> Result<Value, String> {
+    let record = read_encrypted_revision(path, identity)?;
+    let mut info = inspect_record(&record)?;
+    info["encrypted"] = json!(true);
+    Ok(info)
+}
+pub fn diff_revisions_encrypted(
+    left: &Path,
+    left_identity: &crate::confidential::Identity,
+    right: &Path,
+    right_identity: &crate::confidential::Identity,
+) -> Result<Value, String> {
+    let a = read_encrypted_revision(left, left_identity)?;
+    let b = read_encrypted_revision(right, right_identity)?;
+    let mut result = diff_records(&a, &b)?;
+    result["encrypted"] = json!(true);
+    Ok(result)
+}
+/// Deliberate plaintext export of an admitted encrypted historical revision.
+/// No existing destination is ever replaced.
+pub fn restore_revision_plaintext(
+    path: &Path,
+    identity: &crate::confidential::Identity,
+    expected: &str,
+    dest: &Path,
+) -> Result<Value, String> {
+    if !dest.is_absolute() || dest.extension().and_then(|x| x.to_str()) != Some("gmd") {
+        return Err("choose a new absolute plaintext .gmd destination".into());
+    }
+    let record = read_encrypted_revision(path, identity)?;
+    let source = record["source"].as_str().ok_or("missing source")?;
+    if record["revision"].as_str() != Some(expected) {
+        return Err("selected snapshot revision conflict".into());
+    }
+    publish(dest, source.as_bytes(), MAX_SOURCE, || Ok(()))?;
+    Ok(json!({"version":1,"restored":true,"plaintext":true,"revision":expected}))
 }
