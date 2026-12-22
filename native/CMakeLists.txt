@@ -13,3 +13,13 @@ target_link_libraries(goreemark-form-host-tests PRIVATE Qt6::Quick Qt6::QuickCon
 foreach(target goreemark-form-host goreemark-form-host-tests)
  target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endforeach()
+
+qt_add_executable(goreemark-editor editor_main.cpp editorcontroller.cpp editorcontroller.h)
+qt_add_resources(goreemark-editor editor_ui PREFIX "/" FILES qml/EditorMain.qml qml/EditorView.qml qml/DocumentView.qml qml/FormView.qml)
+target_link_libraries(goreemark-editor PRIVATE Qt6::Quick Qt6::QuickControls2)
+qt_add_executable(goreemark-editor-tests tests/editor_setup.cpp editorcontroller.cpp editorcontroller.h)
+target_include_directories(goreemark-editor-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(goreemark-editor-tests PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
+foreach(target goreemark-editor goreemark-editor-tests)
+ target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endforeach()

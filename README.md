@@ -72,3 +72,6 @@ See [FORMAT-DISCOVERY.md](docs/FORMAT-DISCOVERY.md) for proposed local MIME iden
 
 ## Guarded adoption tools (dev.14)
 See [ADOPTION.md](docs/ADOPTION.md) for the shared byte-oriented preview API, reversible compatible Markdown import/export and revision-guarded editing candidates. No production migration or graphical editor.
+
+## Native source editor (dev.15)
+See [EDITOR.md](docs/EDITOR.md) for Linux Qt editing, live static preview, undo/redo and verified non-overwriting save-as. No in-place or encrypted editing.
