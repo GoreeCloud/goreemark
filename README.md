@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.7 |
+| Internal document revision | rev.8 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:00:35+00:00 |
+| Last edited | 2026-12-13T10:06:33+00:00 |
 
 
 **Simple to write. Powerful to render.**
@@ -45,3 +45,6 @@ No signatures, encryption, automatic resource resolution or general ZIP import. 
 
 ## Package-local static images (dev.6)
 Explicit gmd:image with resource, required alt and optional caption; standalone text fallback, package-aware restricted PNG decoding/re-encoding, bounded embedded data image output and no external fetch. See examples/embedded-image.gmd and tools/check_media.py. No general media or SVG/audio/video support, signatures, release or independent accessibility certification.
+
+## Declarative layouts (dev.7)
+Text-only columns, grids, cards and sections; typed strict schemas, fixed hash-authorized CSS, responsive stacking and print-media rules. See examples/layouts.gmd and tools/check_layout.py. No custom CSS, nested rich content, independent visual/accessibility certification or release.

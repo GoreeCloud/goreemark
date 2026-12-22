@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate, not a stable specification |
-| Internal document revision | rev.6 |
+| Internal document revision | rev.7 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:00:35+00:00 |
+| Last edited | 2026-12-13T10:06:33+00:00 |
 
 ## Encoding and selection
 UTF-8, maximum 256 KiB; reject invalid UTF-8 and C0/C1 control characters except TAB, CR and LF. Preserve original bytes, including CRLF, without normalization. A first line exactly equal to `<!-- goreemark:0.1 -->` (LF/CRLF or EOF) opts into profile 0.1; any other first line beginning `<!-- goreemark:` is rejected. Otherwise interpret as CommonMark (no extensions). The marker is not rendered. Source is partitioned into ordered UTF-8 byte spans; a parent-linked semantic event index complements those spans. This is not yet a full typed, editable concrete syntax tree.
@@ -30,6 +30,10 @@ Exact recognized info strings:
 - gmd:progress
 - gmd:quiz
 - gmd:image
+- gmd:columns
+- gmd:grid
+- gmd:card
+- gmd:section
 
 Callout and details payloads are literal text (not parsed as Markdown or expressions), escaped in a pre element. The calculation and structured presentation components use the restricted grammars below. Details renders native HTML details/summary, with fixed title. All other gmd: info strings in the active profile are rejected, not interpreted. Other fences retain ordinary Markdown semantics. Span offsets use UTF-8 bytes in the original source. Unknown future versions fail closed; preserving unsupported components for visual editing is future work.
 
@@ -74,8 +78,22 @@ The opt-in fenced component gmd:image has exactly resource: NAME.png, alt: nonem
 
 Only Package::render_html / package-render resolves resources/NAME.png from an already verified GMDX package. Missing or inadmissible referenced images reject the entire render, before stdout. Pack and package-verify check archive integrity and source grammar, not media admission; unused resources remain opaque. The restricted PNG profile admits only signature, first IHDR (13 bytes), one or more IDAT chunks, final empty IEND with no trailing bytes; at most 128 chunks. Noninterlaced 8-bit RGB/RGBA only, positive dimensions at most 512 each, at most 262,144 pixels and 1 MiB decoded pixel buffer. No ancillary chunks, metadata, animation, SVG, JPEG or other formats. PNG library checks decode and CRC; decoder allocation allowance 4 MiB is not a process memory guarantee. Decode then re-encode pixels to a fresh metadata-free PNG with bounded 512 KiB encoder output. Original packaged bytes remain intact. Reference count is bounded and normalized images cached per resource for a render. Fixed img markup uses generated base64 PNG data, numeric dimensions and separately escaped alt attributes. Caption is escaped text. At most 2 MiB combined img markup including repeated references; existing 4 MiB complete HTML cap retained. No arbitrary author data URLs, external resources, scripts or general media decoder qualification.
 
+## Declarative document layouts (experimental dev.7)
+
+In the opt-in profile, four exact fences provide text-only structured layouts. All fields use the existing strict nonempty UTF-8 text rules and 256-byte field limit. The existing 8 KiB payload and 32 visual-block limits apply. No arbitrary CSS, HTML, Markdown evaluation, nesting, custom placement or user-supplied attributes inside these fences.
+
+- gmd:columns: title: text, columns: 2 (or 3 or 4), then exactly that many panels. Each begins panel: text and contains 1–8 text: paragraph lines.
+- gmd:grid: same header, 2–12 panels in source order, each with 1–8 text: lines. The track count need not equal the panel count.
+- gmd:card and gmd:section: title: text followed by 1–8 text: paragraph lines. No columns or panel lines.
+
+All lines are mandatory in order except additional paragraphs and grid panels within bounds. Unknown fields, empty paragraphs, missing panel content, invalid track counts or excess limits reject the entire document. Layouts have typed mode, track count and panel values within VisualBlock source spans. Source bytes are preserved; guarded edits revalidate.
+
+Renderer emits fixed section/h2 and panel section/h3 markup, with literal escaped paragraphs and allowlisted classes. CSS grid uses equal flexible tracks; three/four tracks reduce to two at 900px or below, all tracks stack at 600px or below. Print media switches multi-panel layouts to block flow, requests avoidance of panel/card splits and heading orphans, and removes card corner rounding. These are print-oriented rules, not a paginated PDF guarantee. Source order is preserved in all modes. The fixed CSS uses selected published GoreeCloud UI foundation spacing, type, radius and breakpoints; it does not certify a full GC UI host integration.
+
+Only when a layout is present, the exact compiled stylesheet is inserted in the head and its SHA-256 base64 digest is added to CSP style-src. No unsafe-inline, stylesheet URL, authored CSS or dynamic style attribute. The image allowance remains separate and conditional. Ordinary Markdown and documents without layout components keep their previous stylesheet-free rendering. Other source and renderer limits remain unchanged.
+
 ## Rendering contract
-Standalone inert HTML; raw HTML escaped; links rendered as label only, ordinary images as alt text; no author-supplied href/src, no network calls, forms, scripts, or plugin execution. CSP default-src none, base-uri none, form-action none; img-src data: added only when admitted package-local images are emitted; fixed title and charset. Task checkboxes disabled. Native details, meter and progress elements may be emitted by the fixed component renderer. No full browser security certification. Event budget 100,000; output cap 4 MiB. Output size checked before each append; parser peak memory and adversarial performance require further qualification.
+Standalone inert HTML; raw HTML escaped; links rendered as label only, ordinary images as alt text; no author-supplied href/src, no network calls, forms, scripts, or plugin execution. CSP default-src none, base-uri none, form-action none; img-src data: added only when admitted package-local images are emitted; layout style-src hash added only when a compiled layout stylesheet is emitted; fixed title and charset. Task checkboxes disabled. Native details, meter and progress elements may be emitted by the fixed component renderer. No full browser security certification. Event budget 100,000; output cap 4 MiB. Output size checked before each append; parser peak memory and adversarial performance require further qualification.
 
 ## CLI
 validate, inspect, source, render and structure accept a trusted local regular non-symlink file. No writes by the tool; stdout only; failures return nonzero and no rendered output. No guarantee against concurrent path substitution; do not use hostile directories. Redirect output explicitly to a new file; shell redirection itself may overwrite files. No service, network, account or telemetry.
@@ -85,7 +103,7 @@ validate, inspect, source, render and structure accept a trusted local regular n
 The experimental GMDX v1 profile is a deterministic, restricted ZIP32 stored-only container. See [PACKAGE.md](PACKAGE.md) for the normative candidate layout, integrity and CLI contract. The document inside must be a valid opt-in GoreeMark 0.1 document. Package verification never executes or decodes embedded resources; package rendering separately admits explicit static PNG references. SHA-256 checks establish internal consistency only; authentication, signing and encryption are deferred.
 
 ## Deferred
-Full typed CST/visual editing, expanded metadata schemas, decimal arithmetic, inline and cross-block expressions, reactive calculations, nested structured components, richer package profiles and additional embedded media, URI capability policy, signatures, conversion, native/web SDKs, integration and conformance corpus. No Stable/Anchor claim.
+Full typed CST/visual editing, expanded metadata schemas, decimal arithmetic, inline and cross-block expressions, reactive calculations, nested rich-content layout components, richer package profiles and additional embedded media, URI capability policy, signatures, conversion, native/web SDKs, integration and conformance corpus. No Stable/Anchor claim.
 
 ## CommonMark corpus evidence
 Use tools/check_commonmark.py with the external 0.31.2 spec.json (John MacFarlane and contributors, CC BY-SA 4.0; https://spec.commonmark.org/0.31.2/spec.json). Corpus is not vendored. SHA-256 d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20. The local candidate processed 652 examples: 428 exact HTML, 21 equivalent HTML token streams, 203 policy-sensitive differences, zero unexpected under the harness classification, 652 exact source readbacks. Policy-sensitive examples are not counted as conformance passes; they may contain deliberate inert-rendering differences and other discrepancies. No full CommonMark conformance claim.
