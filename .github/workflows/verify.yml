@@ -59,3 +59,5 @@ jobs:
         run: python3 tools/check_adoption.py target/release/goreemark
       - name: Linux editor guarded save-as
         run: python3 tools/check_editor.py target/release/goreemark
+      - name: Linux explicit recovery checkpoint
+        run: python3 tools/check_recovery.py target/release/goreemark

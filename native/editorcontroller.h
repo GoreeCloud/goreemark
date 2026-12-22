@@ -15,7 +15,9 @@ class EditorController final:public QObject{
  Q_PROPERTY(bool busy READ busy NOTIFY changed)
  Q_PROPERTY(bool openedSource READ openedSource NOTIFY opened)
  Q_PROPERTY(bool valid READ valid NOTIFY changed)
+ Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
  Q_PROPERTY(QString status READ status NOTIFY changed)
+ Q_PROPERTY(QString recoveryNotice READ recoveryNotice NOTIFY changed)
 public:
  explicit EditorController(QObject *parent=nullptr);
  ~EditorController() override;
@@ -29,21 +31,28 @@ public:
  bool busy()const{return running;}
  bool openedSource()const{return loaded;}
  bool valid()const{return loaded&&!running&&validated&&draft==verified;}
+ bool dirty()const{return loaded&&draft!=saved;}
  QString status()const{return message;}
+ QString recoveryNotice()const{return recoveryMessage;}
  Q_INVOKABLE void update(const QString &text);
  Q_INVOKABLE void saveAs(const QString &path);
  Q_INVOKABLE void saveUrl(const QUrl &url){if(url.isLocalFile()&&url.host().isEmpty()&&!url.hasQuery()&&!url.hasFragment())saveAs(url.toLocalFile());}
+ Q_INVOKABLE void checkpointUrl(const QUrl &url);
+ Q_INVOKABLE void restoreUrl(const QUrl &url);
+ Q_INVOKABLE void checkpoint(const QString &destination);
+ Q_INVOKABLE void restore(const QString &recovery);
  Q_INVOKABLE void selectForm(int){}
 signals:
  void changed();
  void opened();
+ void restored(const QString &text);
 private:
  void launch(const QString &op,const QString &destination={});
  void finish(int code,QProcess::ExitStatus exit);
  void stop(const QString &why);
  QProcess process;
  QTimer deadline,debounce;
- QString engine,path,initial,draft,verified,pending,revision,operation,failure,message;
+ QString engine,path,initial,draft,saved,verified,pending,revision,operation,failure,message,recoveryMessage;
  QByteArray response;
  QVariantMap model;
  bool loaded=false,running=false,validated=false,timedOut=false;

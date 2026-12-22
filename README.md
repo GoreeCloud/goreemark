@@ -75,3 +75,6 @@ See [ADOPTION.md](docs/ADOPTION.md) for the shared byte-oriented preview API, re
 
 ## Native source editor (dev.15)
 See [EDITOR.md](docs/EDITOR.md) for Linux Qt editing, live static preview, undo/redo and verified non-overwriting save-as. No in-place or encrypted editing.
+
+## Explicit recovery (dev.16)
+Native unsaved-change protection, private recovery copies and confirmed restoration of draft text, including temporarily invalid drafts. See [EDITOR.md](docs/EDITOR.md). No automatic journal or encrypted recovery.

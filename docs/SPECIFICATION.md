@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate, not a stable specification |
-| Internal document revision | rev.15 |
+| Internal document revision | rev.16 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-14T12:09:14+00:00 |
+| Last edited | 2026-12-14T12:20:00+00:00 |
 
 ## Encoding and selection
 UTF-8, maximum 256 KiB; reject invalid UTF-8 and C0/C1 control characters except TAB, CR and LF. Preserve original bytes, including CRLF, without normalization. A first line exactly equal to `<!-- goreemark:0.1 -->` (LF/CRLF or EOF) opts into profile 0.1; any other first line beginning `<!-- goreemark:` is rejected. Otherwise interpret as CommonMark (no extensions). The marker is not rendered. Source is partitioned into ordered UTF-8 byte spans; a parent-linked semantic event index complements those spans. This is not yet a full typed, editable concrete syntax tree.
@@ -150,3 +150,6 @@ Byte-oriented static preview SDK with explicit five-mode trust, reversible compa
 
 ## dev.15 native source editing
 Linux Qt Quick source editor with debounced static preview, undo/redo and explicit new-copy saving through bounded revision checks, staged fsync, exclusive publication and readback. LF-only GUI source, no in-place overwrite, encrypted editing, crash recovery or production adoption. See EDITOR.md.
+
+## dev.16 explicit recovery and unsaved changes
+Native dirty close protection and confirmed recovery restoration; bounded integrity-checked plaintext recovery records, exclusive new-copy publication. No automatic journal, crash/power-loss qualification, encrypted recovery or in-place save. See EDITOR.md.
