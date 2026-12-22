@@ -1,6 +1,6 @@
 [package]
 name = "goreemark"
-version = "0.1.0-dev.9"
+version = "0.1.0-dev.10"
 edition = "2021"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -16,3 +16,5 @@ png = "=0.18.1"
 base64 = "=0.22.1"
 ssh-key = { version = "=0.7.0", default-features = false, features = ["std", "ed25519"] }
 ed25519-dalek = { version = "=3.0.0", default-features = false }
+age = { version = "=0.13.0", default-features = false, features = ["legacy"] }
+zeroize = "=1.9.2"

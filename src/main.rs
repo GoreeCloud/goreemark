@@ -229,8 +229,96 @@ fn authenticated_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     }
     .map_err(|_| "output failed".into())
 }
+fn confidential_command(args: &[std::ffi::OsString]) -> Result<(), String> {
+    use goreemark::confidential::{self, Identity};
+    use zeroize::Zeroizing;
+    let command = args[0].to_str().ok_or("invalid command")?;
+    let mut out = io::stdout().lock();
+    if command == "package-encrypt" {
+        if !(3..=2 + confidential::MAX_RECIPIENTS).contains(&args.len()) {
+            return Err("usage: goreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]".into());
+        }
+        let bytes = Zeroizing::new(read_bounded(Path::new(&args[1]), package::MAX_ARCHIVE)?);
+        let recipients = args[2..]
+            .iter()
+            .map(|a| a.to_str().ok_or("invalid recipient"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let encrypted = confidential::encrypt(&bytes, &recipients).map_err(|e| e.to_string())?;
+        return out
+            .write_all(&encrypted)
+            .map_err(|_| "output failed".into());
+    }
+    let expected = match command {
+        "package-decrypt-get" => 4,
+        "package-decrypt-auth-render" => 5,
+        _ => 3,
+    };
+    if args.len() != expected {
+        return Err("usage: goreemark package-decrypt|package-decrypt-render FILE IDENTITY; package-decrypt-get FILE IDENTITY ENTRY; package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY".into());
+    }
+    let path = Path::new(&args[2]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::symlink_metadata(path).map_err(|_| "cannot inspect identity file")?;
+        if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
+            return Err(
+                "identity must be a private regular file (no group/other permissions)".into(),
+            );
+        }
+    }
+    let secret = Zeroizing::new(read_bounded(path, confidential::MAX_IDENTITY_FILE)?);
+    let identity = Identity::parse(&secret).map_err(|e| e.to_string())?;
+    drop(secret);
+    let ciphertext = read_bounded(Path::new(&args[1]), confidential::MAX_CIPHERTEXT)?;
+    let plaintext = confidential::decrypt(&ciphertext, &identity).map_err(|e| e.to_string())?;
+    match command {
+        "package-decrypt" => out.write_all(&plaintext),
+        "package-decrypt-auth-render" => {
+            use goreemark::authentication::{
+                AuthenticatedPackage, TrustedKey, MAX_PUBLIC_KEY, MAX_SIGNATURE,
+            };
+            let sig = read_bounded(Path::new(&args[3]), MAX_SIGNATURE)?;
+            let public = read_bounded(Path::new(&args[4]), MAX_PUBLIC_KEY)?;
+            let trusted = TrustedKey::parse(&public).map_err(|e| e.to_string())?;
+            let p = AuthenticatedPackage::open(&plaintext, &sig, &trusted)
+                .map_err(|e| e.to_string())?;
+            out.write_all(
+                p.package()
+                    .render_html()
+                    .map_err(|e| e.to_string())?
+                    .as_bytes(),
+            )
+        }
+        "package-decrypt-render" | "package-decrypt-get" => {
+            let p = Package::open(&plaintext).map_err(|e| e.to_string())?;
+            if command == "package-decrypt-get" {
+                out.write_all(
+                    p.get(args[3].to_str().ok_or("invalid entry name")?)
+                        .map_err(|e| e.to_string())?,
+                )
+            } else {
+                out.write_all(p.render_html().map_err(|e| e.to_string())?.as_bytes())
+            }
+        }
+        _ => return Err("unknown confidentiality command".into()),
+    }
+    .map_err(|_| "output failed".into())
+}
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
+        matches!(
+            s,
+            "package-encrypt"
+                | "package-decrypt"
+                | "package-decrypt-render"
+                | "package-decrypt-get"
+                | "package-decrypt-auth-render"
+        )
+    }) {
+        return confidential_command(&args);
+    }
     if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
         matches!(
             s,
@@ -240,7 +328,7 @@ fn run() -> Result<(), String> {
         return authenticated_command(&args);
     }
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)");
+        println!("goreemark <validate|inspect|render|source|structure> FILE\nOutput is stdout only. render emits inert HTML. source preserves exact UTF-8 bytes.\ngoreemark pack DOCUMENT [NAME=FILE ...]\ngoreemark <package-verify|package-inspect|package-render> FILE\ngoreemark package-get FILE ENTRY\nPackages are validated before stdout; only explicit admitted PNG references render.\ngoreemark package-auth-verify|package-auth-render FILE SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark package-auth-get FILE SIGNATURE TRUSTED_PUBLIC_KEY ENTRY\ngoreemark package-encrypt FILE RECIPIENT [RECIPIENT ...]\ngoreemark package-decrypt|package-decrypt-render FILE IDENTITY\ngoreemark package-decrypt-get FILE IDENTITY ENTRY\ngoreemark package-decrypt-auth-render FILE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\ngoreemark react FILE FORM [NAME=VALUE ...]\ngoreemark react-session FILE FORM (stdin: set NAME=VALUE, show, reset, quit)");
         return Ok(());
     }
     if args.len() == 1 && args[0] == "--version" {

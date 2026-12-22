@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate, not a stable specification |
-| Internal document revision | rev.9 |
+| Internal document revision | rev.10 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:18:01+00:00 |
+| Last edited | 2026-12-13T10:25:23+00:00 |
 
 ## Encoding and selection
 UTF-8, maximum 256 KiB; reject invalid UTF-8 and C0/C1 control characters except TAB, CR and LF. Preserve original bytes, including CRLF, without normalization. A first line exactly equal to `<!-- goreemark:0.1 -->` (LF/CRLF or EOF) opts into profile 0.1; any other first line beginning `<!-- goreemark:` is rejected. Otherwise interpret as CommonMark (no extensions). The marker is not rendered. Source is partitioned into ordered UTF-8 byte spans; a parent-linked semantic event index complements those spans. This is not yet a full typed, editable concrete syntax tree.
@@ -128,10 +128,10 @@ validate, inspect, source, render and structure accept a trusted local regular n
 
 ## Portable packages
 
-The experimental GMDX v1 profile is a deterministic, restricted ZIP32 stored-only container. See [PACKAGE.md](PACKAGE.md) for the normative candidate layout, integrity and CLI contract. The document inside must be a valid opt-in GoreeMark 0.1 document. Package verification never executes or decodes embedded resources; package rendering separately admits explicit static PNG references. SHA-256 checks establish internal consistency only. The optional detached SSHSIG profile provides explicit-key authentication; see AUTHENTICATION.md. Encryption and integrated signing/key management are deferred.
+The experimental GMDX v1 profile is a deterministic, restricted ZIP32 stored-only container. See [PACKAGE.md](PACKAGE.md) for the normative candidate layout, integrity and CLI contract. The document inside must be a valid opt-in GoreeMark 0.1 document. Package verification never executes or decodes embedded resources; package rendering separately admits explicit static PNG references. SHA-256 checks establish internal consistency only. The optional detached SSHSIG profile provides explicit-key authentication; see AUTHENTICATION.md. Optional confidential binary age v1 envelopes and explicit authenticated decryption rendering are described in CONFIDENTIALITY.md. Integrated signing/key management and post-quantum qualification are deferred.
 
 ## Deferred
-Full typed CST/visual editing, expanded metadata schemas, decimal arithmetic, inline and cross-block expressions, graphical reactive controls and cross-block reactive state, nested rich-content layout components, richer package profiles and additional embedded media, URI capability policy, integrated signing/key management, encryption, conversion, native/web SDKs, integration and conformance corpus. No Stable/Anchor claim.
+Full typed CST/visual editing, expanded metadata schemas, decimal arithmetic, inline and cross-block expressions, graphical reactive controls and cross-block reactive state, nested rich-content layout components, richer package profiles and additional embedded media, URI capability policy, integrated signing/key management, post-quantum encryption qualification, conversion, native/web SDKs, integration and conformance corpus. No Stable/Anchor claim.
 
 ## CommonMark corpus evidence
 Use tools/check_commonmark.py with the external 0.31.2 spec.json (John MacFarlane and contributors, CC BY-SA 4.0; https://spec.commonmark.org/0.31.2/spec.json). Corpus is not vendored. SHA-256 d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20. The local candidate processed 652 examples: 428 exact HTML, 21 equivalent HTML token streams, 203 policy-sensitive differences, zero unexpected under the harness classification, 652 exact source readbacks. Policy-sensitive examples are not counted as conformance passes; they may contain deliberate inert-rendering differences and other discrepancies. No full CommonMark conformance claim.
