@@ -12,6 +12,7 @@ pub enum Key {
     Language,
     Author,
     Tags,
+    Id,
 }
 impl Key {
     fn parse(s: &str) -> Option<Self> {
@@ -21,6 +22,7 @@ impl Key {
             "language" => Some(Self::Language),
             "author" => Some(Self::Author),
             "tags" => Some(Self::Tags),
+            "id" => Some(Self::Id),
             _ => None,
         }
     }
@@ -81,6 +83,9 @@ impl<'a> Metadata<'a> {
                 || value.chars().any(char::is_control)
                 || fields.insert(key, value).is_some()
             {
+                return Err(Error::InvalidMetadata);
+            }
+            if key == Key::Id && !crate::identity::valid(value) {
                 return Err(Error::InvalidMetadata);
             }
             if key == Key::Language

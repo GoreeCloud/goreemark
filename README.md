@@ -138,3 +138,6 @@ Explicit age-encrypted .gmdcat.age for selected encrypted revision records, sepa
 
 ## dev.36 native confidential revision catalogs
 Native creation, metadata inspection and explicit record verification for encrypted .gmdcat.age catalogs, with separate catalog and record identities that are not remembered. See docs/EDITOR.md. No plaintext output, automatic discovery or authenticated ancestry.
+
+## dev.37 stable document identity
+Optional random document ID in the metadata header, with explicit assign, renew and remove commands. Revision inspection and comparison report it. Never added automatically; not proof of origin. See docs/SPECIFICATION.md and docs/EDITOR.md.
