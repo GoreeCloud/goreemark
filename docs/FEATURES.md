@@ -1,0 +1,17 @@
+# GoreeMark — Features
+
+| Document control | Value |
+| --- | --- |
+| Status | Development candidate; not released |
+| Internal document revision | rev.2 |
+| External document version | 0.1.0 (draft) |
+| Last edited | 2026-12-12T17:27:01+00:00 |
+
+
+**Development candidate:** versioned opt-in profile, CommonMark parsing, GFM-style table/strike/task subset, fixed callouts and native details, exact source readback, component byte spans, bounded inert HTML, and validate/inspect/render/source CLI. Not merged or released.
+
+**Planned:** Markdown-like formatting, metadata, advanced layout and tables, typed variables, formulas, charts, equations, citations, media, links and transclusion, themes, reusable components, tabs, accordions, checklists, forms, educational quizzes and flashcards, safe local state, semantic diff, lossless editing, accessible fallbacks, optional portable package with assets and integrity, import/export with loss reporting, CLI, language server, native and WASM SDKs.
+
+Candidate extensions: .gmd and .gmdx. Proposed Rust core with typed AST and lossless concrete syntax tree; all technology choices subject to review. No executable scripts or external network access by default. Collaboration, search and sync belong to applications, not the file format itself.
+
+Local tests cover the limited development profile; full conformance, integration, hosted checks and release are separate gates.
