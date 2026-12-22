@@ -13,7 +13,7 @@ namespace {
 bool replacement(const QString &op){return op=="editor-replace-local-with-receipt";}
 bool transactionRead(const QString &op){return op=="editor-read-save-receipt"||op=="editor-inspect-interrupted-save"||op=="editor-recover-stage-copy";}
 bool historyRead(const QString &op){return op.startsWith("editor-revision-inspect")||op.startsWith("editor-revision-diff")||op.startsWith("editor-revision-restore");}
-bool catalogOperation(const QString &op){return op=="editor-catalog-create"||op=="editor-catalog-inspect"||op=="editor-catalog-verify";}
+bool catalogOperation(const QString &op){return op.startsWith("editor-catalog-");}
 bool auxiliaryRead(const QString &op){return historyRead(op)||transactionRead(op)||catalogOperation(op);}
 }
 EditorController::EditorController(QObject *parent):QObject(parent){
@@ -38,7 +38,7 @@ EditorController::EditorController(QObject *parent):QObject(parent){
   process.closeWriteChannel();
  });
  connect(&process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){
-  if(e==QProcess::FailedToStart){deadline.stop();running=false;pendingCopyPath.clear();if(replacement(operation)){fenceReplacement();emit changed();return;}if(catalogOperation(operation)){catalogInfo.clear();catalogPath.clear();catalogExpectedNames.clear();catalogMatches=false;catalogMessage="Catalog engine unavailable. Inspect any requested destination before retry.";if(draft!=verified)debounce.start();}else if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
+  if(e==QProcess::FailedToStart){deadline.stop();running=false;pendingCopyPath.clear();process.setArguments({});if(replacement(operation)){fenceReplacement();emit changed();return;}if(catalogOperation(operation)){catalogInfo.clear();catalogPath.clear();catalogExpectedNames.clear();catalogMatches=false;catalogMessage="Catalog engine unavailable. Inspect any requested destination before retry.";if(draft!=verified)debounce.start();}else if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
  });
  connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&EditorController::finish);
 }
@@ -145,21 +145,25 @@ void EditorController::clearCatalog(){
  if(running&&catalogOperation(operation))discardCatalogResult=true;
  catalogInfo.clear();catalogPath.clear();catalogExpectedNames.clear();catalogMatches=false;catalogMessage.clear();emit changed();
 }
+bool EditorController::catalogRecords(const QString &output,const QVariantList &records,const QString &suffix,QStringList &paths,QStringList &names)const{
+ const auto parent=QFileInfo(output).absolutePath();
+ for(const auto &record:records){
+  const QUrl url=record.toUrl();const auto file=url.toLocalFile();const QFileInfo info(file);
+  if(!localUrl(url)||!trustedFile(file)||!file.endsWith(suffix)||info.absolutePath()!=parent||names.contains(info.fileName()))return false;
+  paths<<file;names<<info.fileName();
+ }
+ return !paths.isEmpty()&&paths.size()<=32;
+}
 void EditorController::createCatalog(const QUrl &destination,const QVariantList &records){
  if(!loaded||running)return;
  clearCatalog();
  const auto output=destination.toLocalFile();
- const auto parent=QFileInfo(output).absolutePath();
  if(!localUrl(destination)||!QFileInfo(output).isAbsolute()||!output.endsWith(".gmdcat")||records.isEmpty()||records.size()>32){
   catalogMessage="Choose a new local .gmdcat and 1–32 plaintext revision records.";emit changed();return;
  }
  QStringList paths,names;
- for(const auto &record:records){
-  const QUrl url=record.toUrl();const auto file=url.toLocalFile();const QFileInfo info(file);
-  if(!localUrl(url)||!trustedFile(file)||!file.endsWith(".gmdrev")||info.absolutePath()!=parent||names.contains(info.fileName())){
-   catalogMessage="Choose distinct trusted plaintext revision files in the catalog directory.";emit changed();return;
-  }
-  paths<<file;names<<info.fileName();
+ if(!catalogRecords(output,records,".gmdrev",paths,names)){
+  catalogMessage="Choose distinct trusted plaintext revision files in the catalog directory.";emit changed();return;
  }
  catalogExpectedNames=names;catalogPath=output;catalogMessage="Creating explicit revision catalog…";debounce.stop();
  launch("editor-catalog-create",output,paths);
@@ -174,9 +178,43 @@ void EditorController::inspectCatalog(const QUrl &record){
  launch("editor-catalog-inspect",catalogPath);
 }
 void EditorController::verifyCatalog(){
- if(!loaded||running||catalogInfo.isEmpty())return;
+ if(!loaded||running||catalogInfo.isEmpty()||catalogInfo.value("encrypted").toBool())return;
  catalogMatches=false;catalogMessage="Verifying explicitly listed revision records…";debounce.stop();
  launch("editor-catalog-verify",catalogPath,{catalogInfo.value("catalog_sha256").toString()});
+}
+void EditorController::createEncryptedCatalog(const QUrl &destination,const QVariantList &records,const QUrl &recordIdentity,const QString &recipient){
+ if(!loaded||running)return;
+ clearCatalog();
+ const auto output=destination.toLocalFile();
+ const auto keys=validRecipients(recipient);
+ if(!localUrl(destination)||!QFileInfo(output).isAbsolute()||!output.endsWith(".gmdcat.age")||records.isEmpty()||records.size()>32
+  ||!localUrl(recordIdentity)||!trustedFile(recordIdentity.toLocalFile())||keys.size()!=1){
+  catalogMessage="Choose a new local .gmdcat.age, 1–32 encrypted records, their private identity and exactly one public catalog recipient.";emit changed();return;
+ }
+ QStringList paths,names;
+ if(!catalogRecords(output,records,".gmdrev.age",paths,names)){
+  catalogMessage="Choose distinct trusted encrypted revision files in the catalog directory.";emit changed();return;
+ }
+ catalogMessage="Creating encrypted revision catalog…";debounce.stop();
+ launch("editor-catalog-create-encrypted",output,QStringList{recordIdentity.toLocalFile(),keys.constFirst()}+paths);
+}
+void EditorController::inspectEncryptedCatalog(const QUrl &record,const QUrl &catalogIdentity){
+ if(!loaded||running)return;
+ clearCatalog();
+ if(!localUrl(record)||!localUrl(catalogIdentity)||!trustedFile(record.toLocalFile())||!record.toLocalFile().endsWith(".gmdcat.age")||!trustedFile(catalogIdentity.toLocalFile())){
+  catalogMessage="Choose a trusted local .gmdcat.age catalog and its private identity.";emit changed();return;
+ }
+ catalogPath=record.toLocalFile();catalogMessage="Decrypting catalog metadata only…";debounce.stop();
+ launch("editor-catalog-inspect-encrypted",catalogPath,{catalogIdentity.toLocalFile()});
+}
+void EditorController::verifyEncryptedCatalog(const QUrl &catalogIdentity,const QUrl &recordIdentity){
+ if(!loaded||running||!catalogInfo.value("encrypted").toBool())return;
+ catalogMatches=false;
+ if(!localUrl(catalogIdentity)||!localUrl(recordIdentity)||!trustedFile(catalogIdentity.toLocalFile())||!trustedFile(recordIdentity.toLocalFile())){
+  catalogMessage="Choose private regular identities for the catalog and its records.";emit changed();return;
+ }
+ catalogMessage="Verifying listed encrypted revision records…";debounce.stop();
+ launch("editor-catalog-verify-encrypted",catalogPath,{catalogInfo.value("catalog_sha256").toString(),catalogIdentity.toLocalFile(),recordIdentity.toLocalFile()});
 }
 void EditorController::clearTransaction(){
  if(running&&transactionRead(operation))discardTxnResult=true;
@@ -327,15 +365,17 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
  }
  if(catalogOperation(operation)){
   process.setArguments({});
+  const bool sealed=operation.endsWith("-encrypted");
+  const QString kind=sealed?"goreemark-encrypted-revision-catalog":"goreemark-revision-catalog",suffix=sealed?".gmdrev.age":".gmdrev";
   QJsonParseError err;const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();
-  const bool good=!timedOut&&code==0&&exit==QProcess::NormalExit&&response.size()<=65536&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1&&obj.value("ancestry_verified").isBool()&&!obj.value("ancestry_verified").toBool();
+  const bool good=!timedOut&&code==0&&exit==QProcess::NormalExit&&response.size()<=65536&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1&&obj.value("encrypted").toBool()==sealed&&obj.value("ancestry_verified").isBool()&&!obj.value("ancestry_verified").toBool();
   const auto manifest=obj.value("catalog").toObject();const auto entries=manifest.value("entries").toArray();
-  bool manifestGood=manifest.value("version").toInt()==1&&manifest.value("kind").toString()=="goreemark-revision-catalog"&&digestValid(manifest.value("catalog_sha256").toString())&&!entries.isEmpty()&&entries.size()<=32;
+  bool manifestGood=manifest.value("version").toInt()==1&&manifest.value("kind").toString()==kind&&digestValid(manifest.value("catalog_sha256").toString())&&!entries.isEmpty()&&entries.size()<=32;
   QStringList names;
   for(const auto &value:entries){
    const auto entry=value.toObject();const auto name=entry.value("name").toString();
    const auto size=entry.value("bytes").toInt(-1),lines=entry.value("lines").toInt(-1);
-   if(!value.isObject()||name.isEmpty()||!name.endsWith(".gmdrev")||name.toUtf8().size()>255||name.contains('/')||name.contains('\\')||name.contains(QRegularExpression("[\\x00-\\x1f\\x7f-\\x9f]"))||names.contains(name)
+   if(!value.isObject()||name.isEmpty()||!name.endsWith(suffix)||name.toUtf8().size()>255||name.contains('/')||name.contains('\\')||name.contains(QRegularExpression("[\\x00-\\x1f\\x7f-\\x9f]"))||names.contains(name)
     ||!digestValid(entry.value("file_sha256").toString())||!digestValid(entry.value("parent").toString())||!digestValid(entry.value("revision").toString())||size<1||size>256*1024||lines<1||lines>256*1024
     ||(entry.value("newline").toString()!="LF"&&entry.value("newline").toString()!="CRLF"))manifestGood=false;
    names<<name;
@@ -343,10 +383,12 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   auto expectedNames=catalogExpectedNames;
   std::sort(names.begin(),names.end());std::sort(expectedNames.begin(),expectedNames.end());
   if(discardCatalogResult){catalogInfo.clear();catalogPath.clear();catalogMatches=false;catalogMessage.clear();}
-  else if(good&&manifestGood&&((operation=="editor-catalog-create"&&obj.value("saved").toBool()&&names==expectedNames)||(operation=="editor-catalog-inspect"&&obj.value("records_verified").isBool()&&!obj.value("records_verified").toBool()))){
-   catalogInfo=manifest.toVariantMap();catalogMatches=false;catalogMessage=operation=="editor-catalog-create"?"New catalog saved. Verify listed records explicitly; ancestry not authenticated.":"Catalog metadata validated. Listed records not opened; ancestry not authenticated.";
-  }else if(good&&operation=="editor-catalog-verify"&&obj.value("records_verified").toBool()&&obj.value("catalog_sha256").toString()==catalogInfo.value("catalog_sha256").toString()&&obj.value("count").toInt()==catalogInfo.value("entries").toList().size()){
-   catalogMatches=true;catalogMessage="Listed records matched during verification. Ancestry not authenticated.";
+  else if(good&&operation=="editor-catalog-create-encrypted"&&obj.value("saved").toBool()&&!obj.contains("catalog")){
+   catalogMessage="New encrypted catalog saved. Inspect it with the catalog identity to confirm you can open it; sender and ancestry not authenticated.";
+  }else if(good&&manifestGood&&((operation=="editor-catalog-create"&&obj.value("saved").toBool()&&names==expectedNames)||((operation=="editor-catalog-inspect"||operation=="editor-catalog-inspect-encrypted")&&obj.value("records_verified").isBool()&&!obj.value("records_verified").toBool()))){
+   catalogInfo=manifest.toVariantMap();catalogInfo.insert("encrypted",sealed);catalogMatches=false;catalogMessage=sealed?"Encrypted catalog metadata validated. Listed records not opened; sender and ancestry not authenticated.":operation=="editor-catalog-create"?"New catalog saved. Verify listed records explicitly; ancestry not authenticated.":"Catalog metadata validated. Listed records not opened; ancestry not authenticated.";
+  }else if(good&&(operation=="editor-catalog-verify"||operation=="editor-catalog-verify-encrypted")&&catalogInfo.value("encrypted").toBool()==sealed&&obj.value("records_verified").toBool()&&obj.value("catalog_sha256").toString()==catalogInfo.value("catalog_sha256").toString()&&obj.value("count").toInt()==catalogInfo.value("entries").toList().size()){
+   catalogMatches=true;catalogMessage=sealed?"Listed encrypted records matched during verification. Sender and ancestry not authenticated.":"Listed records matched during verification. Ancestry not authenticated.";
   }else{
    catalogInfo.clear();catalogPath.clear();catalogMatches=false;catalogMessage="Catalog operation not confirmed. Reinspect the catalog and any requested destination before retry.";
   }

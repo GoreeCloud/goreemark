@@ -93,6 +93,9 @@ public:
  Q_INVOKABLE void createCatalog(const QUrl &destination,const QVariantList &records);
  Q_INVOKABLE void inspectCatalog(const QUrl &record);
  Q_INVOKABLE void verifyCatalog();
+ Q_INVOKABLE void createEncryptedCatalog(const QUrl &destination,const QVariantList &records,const QUrl &recordIdentity,const QString &recipient);
+ Q_INVOKABLE void inspectEncryptedCatalog(const QUrl &record,const QUrl &catalogIdentity);
+ Q_INVOKABLE void verifyEncryptedCatalog(const QUrl &catalogIdentity,const QUrl &recordIdentity);
  Q_INVOKABLE void readReceipt(const QUrl &receipt);
  Q_INVOKABLE void inspectReceiptFiles();
  Q_INVOKABLE void recoverReceiptCopy(const QUrl &destination,bool useBackup);
@@ -108,6 +111,7 @@ private:
  void finish(int code,QProcess::ExitStatus exit);
  void stop(const QString &why);
  void fenceReplacement();
+ bool catalogRecords(const QString &output,const QVariantList &records,const QString &suffix,QStringList &paths,QStringList &names)const;
  QProcess process;
  QTimer deadline,debounce,autoTimer;
  void automaticTick();
