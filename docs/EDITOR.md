@@ -294,3 +294,9 @@ bash tools/check_native_encrypted_catalog.sh ENGINE QT_EDITOR_TEST_BINARY AGE_KE
 The narrow-window check exposed an existing layout binding loop in the unsaved-changes prompt. The prompt now has a bounded height, and the check confirms that it opens with its discard action inside a 360-pixel window and keeps the draft when dismissed.
 
 It covers create cancellation and confirmation, input clearing, rendered rows, separate inspection and verification, swapped identities, a group-readable identity, malformed and wrong-type replies, an engine that can no longer start, a missing record, mixed record types, duplicates, invalid or multiple recipients, an existing destination, wrapping of the catalog actions in a 360-pixel window, and preservation of the draft, source and records. File selections are supplied programmatically. Manual file choosers, assistive technology, multiple catalog recipients, per-record identities, authenticated history, Android and storage or power-loss qualification remain outstanding.
+
+The older native editor suites had no runnable script. This command builds their disposable fixtures and runs manual editing with LF and CRLF sources, plaintext and encrypted history, interrupted-save recovery, and automatic encrypted recovery including its real 10-second timer. It then reads the outputs back through the CLI and checks that sources and existing records are unchanged:
+
+```sh
+python3 tools/check_native_editor.py ENGINE QT_EDITOR_TEST_BINARY AGE_KEYGEN
+```
