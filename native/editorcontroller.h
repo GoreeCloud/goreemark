@@ -82,6 +82,7 @@ public:
  Q_INVOKABLE void enableAutomatic(const QUrl &directory,const QString &recipients,int seconds);
  Q_INVOKABLE void disableAutomatic();
  Q_INVOKABLE void inspectRevision(const QUrl &record);
+ Q_INVOKABLE void inspectSignedRevision(const QUrl &record,const QUrl &signature,const QUrl &trustedKey);
  Q_INVOKABLE void compareRevision(const QUrl &record);
  Q_INVOKABLE void restoreRevision(const QUrl &destination);
  Q_INVOKABLE void snapshotEncryptedRevision(const QUrl &destination,const QString &recipients);

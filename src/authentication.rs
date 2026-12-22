@@ -1,4 +1,4 @@
-//! Detached OpenSSH SSHSIG verification of exact GMDX bytes.
+//! Detached OpenSSH SSHSIG verification of exact GMDX and revision record bytes.
 //! No private keys, signing agent, filesystem, trust discovery or network.
 use crate::package::{Package, PackageError, MAX_ARCHIVE};
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -6,6 +6,8 @@ use ssh_key::{Algorithm, HashAlg, PublicKey, SshSig};
 use std::fmt;
 
 pub const NAMESPACE: &str = "goreemark-gmdx-v1";
+/// Separate purpose: a package signature is never valid for a revision record.
+pub const REVISION_NAMESPACE: &str = "goreemark-gmdrev-v1";
 pub const MAX_PUBLIC_KEY: usize = 1024;
 pub const MAX_SIGNATURE: usize = 4096;
 
@@ -27,9 +29,9 @@ impl fmt::Display for AuthError {
                 Self::Limit => "authentication input exceeds limit",
                 Self::Key => "invalid trusted Ed25519 public key",
                 Self::Signature => "invalid SSHSIG encoding",
-                Self::Profile => "unsupported GMDX signature profile",
+                Self::Profile => "unsupported signature profile or purpose",
                 Self::Untrusted => "signature does not match the supplied trusted key",
-                Self::Invalid => "package signature verification failed",
+                Self::Invalid => "signature verification failed",
                 Self::Package(_) => unreachable!(),
             }),
         }
@@ -75,61 +77,74 @@ pub struct AuthenticatedPackage {
     package: Package,
     signer_fingerprint: String,
 }
+/// Verify a detached signature over exact bytes for one fixed purpose.
+/// Success identifies the supplied key only, not a person, time or permission.
+pub fn verify_detached(
+    bytes: &[u8],
+    signature: &[u8],
+    trusted: &TrustedKey,
+    namespace: &str,
+) -> Result<(), AuthError> {
+    if signature.len() > MAX_SIGNATURE {
+        return Err(AuthError::Limit);
+    }
+    let armor = std::str::from_utf8(signature).map_err(|_| AuthError::Signature)?;
+    let mut lines = armor.lines();
+    if lines.next() != Some("-----BEGIN SSH SIGNATURE-----") {
+        return Err(AuthError::Signature);
+    }
+    let mut ended = false;
+    let mut count = 0;
+    for line in lines {
+        if ended {
+            return Err(AuthError::Signature);
+        }
+        if line == "-----END SSH SIGNATURE-----" {
+            ended = true;
+            continue;
+        }
+        if line.is_empty()
+            || !line
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+        {
+            return Err(AuthError::Signature);
+        }
+        count += 1;
+    }
+    if !ended || count == 0 {
+        return Err(AuthError::Signature);
+    }
+    let sig = SshSig::from_pem(signature).map_err(|_| AuthError::Signature)?;
+    if sig.version() != SshSig::VERSION
+        || sig.algorithm() != Algorithm::Ed25519
+        || sig.namespace() != namespace
+        || sig.hash_alg() != HashAlg::Sha512
+        || !sig.reserved().is_empty()
+    {
+        return Err(AuthError::Profile);
+    }
+    if sig.public_key() != trusted.key.key_data() {
+        return Err(AuthError::Untrusted);
+    }
+    // Use the SSHSIG implementation to construct the standardized
+    // signed message. Use dalek's strict verification to reject low-order
+    // points, rather than inventing any signature encoding or primitive.
+    let message =
+        SshSig::signed_data(namespace, HashAlg::Sha512, bytes).map_err(|_| AuthError::Invalid)?;
+    let signature =
+        Signature::from_slice(sig.signature_bytes()).map_err(|_| AuthError::Signature)?;
+    trusted
+        .verifier
+        .verify_strict(&message, &signature)
+        .map_err(|_| AuthError::Invalid)
+}
 impl AuthenticatedPackage {
     pub fn open(bytes: &[u8], signature: &[u8], trusted: &TrustedKey) -> Result<Self, AuthError> {
-        if bytes.len() > MAX_ARCHIVE || signature.len() > MAX_SIGNATURE {
+        if bytes.len() > MAX_ARCHIVE {
             return Err(AuthError::Limit);
         }
-        let armor = std::str::from_utf8(signature).map_err(|_| AuthError::Signature)?;
-        let mut lines = armor.lines();
-        if lines.next() != Some("-----BEGIN SSH SIGNATURE-----") {
-            return Err(AuthError::Signature);
-        }
-        let mut ended = false;
-        let mut count = 0;
-        for line in lines {
-            if ended {
-                return Err(AuthError::Signature);
-            }
-            if line == "-----END SSH SIGNATURE-----" {
-                ended = true;
-                continue;
-            }
-            if line.is_empty()
-                || !line
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
-            {
-                return Err(AuthError::Signature);
-            }
-            count += 1;
-        }
-        if !ended || count == 0 {
-            return Err(AuthError::Signature);
-        }
-        let sig = SshSig::from_pem(signature).map_err(|_| AuthError::Signature)?;
-        if sig.version() != SshSig::VERSION
-            || sig.algorithm() != Algorithm::Ed25519
-            || sig.namespace() != NAMESPACE
-            || sig.hash_alg() != HashAlg::Sha512
-            || !sig.reserved().is_empty()
-        {
-            return Err(AuthError::Profile);
-        }
-        if sig.public_key() != trusted.key.key_data() {
-            return Err(AuthError::Untrusted);
-        }
-        // Use the SSHSIG implementation to construct the standardized
-        // signed message. Use dalek's strict verification to reject low-order
-        // points, rather than inventing any signature encoding or primitive.
-        let message = SshSig::signed_data(NAMESPACE, HashAlg::Sha512, bytes)
-            .map_err(|_| AuthError::Invalid)?;
-        let signature =
-            Signature::from_slice(sig.signature_bytes()).map_err(|_| AuthError::Signature)?;
-        trusted
-            .verifier
-            .verify_strict(&message, &signature)
-            .map_err(|_| AuthError::Invalid)?;
+        verify_detached(bytes, signature, trusted, NAMESPACE)?;
         let package = Package::open(bytes).map_err(AuthError::Package)?;
         Ok(Self {
             package,

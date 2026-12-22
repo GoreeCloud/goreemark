@@ -36,9 +36,9 @@ def key(path):
     return path, subprocess.check_output([str(keygen), "-y", str(path)]).decode().strip()
 
 
-def qt(name, document, **env):
+def qt(name, document, binary=None, **env):
     values = {k: v for k, v in os.environ.items() if not k.startswith("GMD_")}
-    values.update({"GMD_ENGINE": str(engine), "GMD_DOCUMENT": str(document), "QT_QUICK_BACKEND": "software"})
+    values.update({"GMD_ENGINE": str(binary or engine), "GMD_DOCUMENT": str(document), "QT_QUICK_BACKEND": "software"})
     values.update({k: str(v) for k, v in env.items()})
     r = subprocess.run(["xvfb-run", "-a", str(native), "-input", str(tests / name), "-o", "-,txt"],
                        env=values, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
@@ -113,6 +113,27 @@ def private_history(p):
     assert all(f.read_bytes() == data for f, data in before.items())
 
 
+def signed_history(p):
+    source = put(p / "source.gmd", crlf(ORIGINAL))
+    revision = sha(source.read_bytes())
+    for name, draft in (("left", ORIGINAL), ("right", UPDATED)):
+        run("editor-revision-snapshot", source, revision, p / f"{name}.gmdrev", data=draft)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SSH_A")}
+    for name in ("signer", "wrong"):
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", str(p / name)], check=True, env=env)
+    subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", str(p / "signer"), "-n", "goreemark-gmdrev-v1", "-O", "hashalg=sha512", str(p / "left.gmdrev")],
+                   check=True, env=env, stderr=subprocess.DEVNULL)
+    # forwards to the real engine except for one valid but unsigned reply to a signed request
+    reply = put(p / "unsigned.json", json.dumps(run("editor-revision-inspect", p / "left.gmdrev")).encode())
+    confused = put(p / "confused.sig", b"x")
+    shim = put(p / "engine", f'#!/bin/sh\nif [ "$3" = "{confused}" ];then exec /bin/cat "{reply}";fi\nexec "{engine}" "$@"\n'.encode())
+    shim.chmod(0o700)
+    before = {f: f.read_bytes() for f in p.iterdir()}
+    qt("tst_signed_history.qml", source, shim, GMD_SIGNED_RECORD=p / "left.gmdrev", GMD_SIGNED_OTHER=p / "right.gmdrev",
+       GMD_SIGNATURE=p / "left.gmdrev.sig", GMD_TRUSTED_KEY=p / "signer.pub", GMD_WRONG_KEY=p / "wrong.pub", GMD_CONFUSED_SIGNATURE=confused)
+    assert {f: f.read_bytes() for f in p.iterdir()} == before
+
+
 def transaction(p):
     source = put(p / "source.gmd", crlf(ORIGINAL))
     for name in ("open", "post"):
@@ -143,6 +164,6 @@ def automatic(p):
 
 scenario(lambda p: editor(p, bytes))
 scenario(lambda p: editor(p, crlf))
-for case in (history, private_history, transaction, automatic):
+for case in (history, private_history, signed_history, transaction, automatic):
     scenario(case)
 print("Native editor scenarios: separate CLI readback, sources and records preserved")

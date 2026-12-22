@@ -275,6 +275,30 @@ Pane{
   id:historyPicker;fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"]
   onAccepted:controller.inspectRevision(selectedFile)
  }
+ FileDialog{id:signedRecordPicker;title:"Choose signed revision";fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"];onAccepted:signedRevision.record=selectedFile}
+ FileDialog{id:signaturePicker;title:"Choose detached signature";fileMode:FileDialog.OpenFile;nameFilters:["SSH signature (*.sig)","All files (*)"];onAccepted:signedRevision.signature=selectedFile}
+ FileDialog{id:trustedKeyPicker;title:"Choose trusted public key";fileMode:FileDialog.OpenFile;nameFilters:["OpenSSH public key (*.pub)","All files (*)"];onAccepted:signedRevision.trustedKey=selectedFile}
+ Dialog{
+  id:signedRevision;objectName:"signedRevision";property url record;property url signature;property url trustedKey
+  title:"Verify signed revision";modal:true;anchors.centerIn:parent;width:Math.min(460,root.width-24);height:Math.min(440,root.height-24)
+  standardButtons:Dialog.Cancel
+  onClosed:{signedRevision.record="";signedRevision.signature="";signedRevision.trustedKey=""}
+  contentItem:ScrollView{
+   clip:true;contentWidth:availableWidth
+   ColumnLayout{
+    width:signedRevision.availableWidth
+    Label{text:"Use a public key you obtained from its owner another way. A key stored beside the revision proves nothing by itself. Success shows only that this key signed this exact record. It does not show when, or whether newer revisions exist.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Button{text:"Choose revision…";onClicked:signedRecordPicker.open()}
+    Label{text:signedRevision.record.toString();textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
+    Button{text:"Choose signature…";onClicked:signaturePicker.open()}
+    Label{text:signedRevision.signature.toString();textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
+    Button{text:"Choose trusted public key…";onClicked:trustedKeyPicker.open()}
+    Label{text:signedRevision.trustedKey.toString();textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
+    Button{objectName:"confirmSignedRevision";text:"Verify signature";enabled:signedRevision.record.toString()!==""&&signedRevision.signature.toString()!==""&&signedRevision.trustedKey.toString()!==""&&!controller.busy
+     onClicked:{controller.inspectSignedRevision(signedRevision.record,signedRevision.signature,signedRevision.trustedKey);signedRevision.close()}}
+   }
+  }
+ }
  FileDialog{
   id:comparePicker;fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"]
   onAccepted:controller.compareRevision(selectedFile)
@@ -293,12 +317,13 @@ Pane{
    clip:true;contentWidth:availableWidth
    ColumnLayout{
     width:historyDialog.availableWidth
-    Label{text:"Select a plaintext or encrypted revision snapshot. Records are validated but not authenticated. No automatic history discovery.";wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
+    Label{text:"Select a plaintext or encrypted revision snapshot. Records are validated but not authenticated unless you verify a signature. No automatic history discovery.";wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
     Button{text:"Inspect revision…";enabled:!controller.busy;onClicked:historyPicker.open()}
     Button{text:"Inspect encrypted revision…";enabled:!controller.busy;onClicked:encryptedHistoryPicker.open()}
+    Button{text:"Verify signed revision…";objectName:"verifySignedRevision";enabled:!controller.busy;onClicked:signedRevision.open()}
     Label{objectName:"historyStatus";text:controller.historyNotice;wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
     Label{objectName:"historyDetails";visible:!!controller.history.revision;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText
-     text:controller.history.revision?"Revision: "+controller.history.revision+"\nDocument ID: "+(controller.history.document_id||"none")+"\nRecorded parent: "+controller.history.parent+"\n"+controller.history.bytes+" bytes · "+controller.history.lines+" lines · "+controller.history.newline:""}
+     text:controller.history.revision?"Revision: "+controller.history.revision+"\nSignature: "+(controller.history.signature_verified?"verified · signer "+controller.history.signer:"not checked")+"\nDocument ID: "+(controller.history.document_id||"none")+"\nRecorded parent: "+controller.history.parent+"\n"+controller.history.bytes+" bytes · "+controller.history.lines+" lines · "+controller.history.newline:""}
     Button{text:"Compare another revision…";enabled:!!controller.history.revision&&!controller.history.encrypted&&!controller.busy;onClicked:comparePicker.open()}
     Button{text:"Compare encrypted revision…";enabled:!!controller.history.encrypted&&!controller.busy;onClicked:encryptedComparePicker.open()}
     Label{objectName:"historyComparison";visible:!!controller.comparison.right_revision;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText
