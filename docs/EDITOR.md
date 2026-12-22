@@ -312,6 +312,18 @@ goreemark document-id-remove FILE
 
 The last three print a complete candidate document to standard output and never write a file. `assign` refuses a document that already has an identity. Use `renew` when a copy becomes a separate document, and `remove` before sharing a copy that should not be linkable. Removing an assigned identity restores the original bytes exactly; the one exception is a file holding only the marker with no line ending, which keeps the added line ending.
 
-Revision inspection reports `document_id`, and comparison reports `same_document`: true or false when both records have an identity, and null when either does not. The native history panel shows both, for plaintext and encrypted records. The values are read from the recorded source, so the revision and catalog formats are unchanged and existing records stay valid. Catalogs do not yet store or compare identities. The native editor cannot yet assign, renew or remove one.
+Revision inspection reports `document_id`, and comparison reports `same_document`: true or false when both records have an identity, and null when either does not. The native history panel shows both, for plaintext and encrypted records. The values are read from the recorded source, so the revision and catalog formats are unchanged and existing records stay valid. Catalogs do not yet store or compare identities. Since dev.39 the native editor can save a copy with an identity added, replaced or removed.
 
 tools/check_identity.py checks random UUID form, exact removal, preserved rendering, edit protection, and continuity through revisions, restoration and packages.
+
+## dev.39: document identity and signed history in the editor
+
+**Document ID…** shows the current ID and saves a new copy with an ID added, replaced or removed. The copy is made from the saved document, so the action is unavailable while there are unsaved changes. The original is never changed, existing files are never overwritten, and the editor stays on the open document. The panel states that an ID lets copies be linked and does not prove who wrote a document. It resets to the replace option each time it opens. Removing an ID does not remove the author, title or other metadata.
+
+```sh
+goreemark editor-identity-copy ABSOLUTE_FILE EXPECTED_SHA256 NEW_ABSOLUTE_GMD assign|renew|remove
+```
+
+**Verify signed history…** in the history panel takes 1 to 32 revisions, oldest first, each with its signature and a public key the user trusts. The key stays selected for the next revision; everything is cleared when the panel closes. Changing the list withdraws an earlier result. The editor rechecks the record count, order, links, document identity and signer format in the engine's reply, and a failed or mismatched reply shows nothing as verified. The limits in docs/AUTHENTICATION.md apply: signing time and omitted or newer revisions are not checked.
+
+tools/check_native_editor.py covers both with LF and CRLF sources, an existing destination, unsaved changes, wrong order, a gap, a wrong key, repeated records and an engine reply that covers too few records. File selections are supplied programmatically; real file choosers and assistive technology remain untested.

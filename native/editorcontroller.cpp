@@ -12,9 +12,10 @@
 namespace {
 bool replacement(const QString &op){return op=="editor-replace-local-with-receipt";}
 bool transactionRead(const QString &op){return op=="editor-read-save-receipt"||op=="editor-inspect-interrupted-save"||op=="editor-recover-stage-copy";}
-bool historyRead(const QString &op){return op.startsWith("editor-revision-inspect")||op.startsWith("editor-revision-diff")||op.startsWith("editor-revision-restore");}
+bool historyRead(const QString &op){return op.startsWith("editor-revision-inspect")||op.startsWith("editor-revision-diff")||op.startsWith("editor-revision-restore")||op=="editor-revision-verify-history";}
 bool catalogOperation(const QString &op){return op.startsWith("editor-catalog-");}
-bool auxiliaryRead(const QString &op){return historyRead(op)||transactionRead(op)||catalogOperation(op);}
+bool identityCopy(const QString &op){return op=="editor-identity-copy";}
+bool auxiliaryRead(const QString &op){return identityCopy(op)||historyRead(op)||transactionRead(op)||catalogOperation(op);}
 }
 EditorController::EditorController(QObject *parent):QObject(parent){
  autoTimer.setParent(this);
@@ -38,7 +39,7 @@ EditorController::EditorController(QObject *parent):QObject(parent){
   process.closeWriteChannel();
  });
  connect(&process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){
-  if(e==QProcess::FailedToStart){deadline.stop();running=false;pendingCopyPath.clear();process.setArguments({});if(replacement(operation)){fenceReplacement();emit changed();return;}if(catalogOperation(operation)){catalogInfo.clear();catalogPath.clear();catalogExpectedNames.clear();catalogMatches=false;catalogMessage="Catalog engine unavailable. Inspect any requested destination before retry.";if(draft!=verified)debounce.start();}else if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
+  if(e==QProcess::FailedToStart){deadline.stop();running=false;pendingCopyPath.clear();process.setArguments({});if(replacement(operation)){fenceReplacement();emit changed();return;}if(catalogOperation(operation)){catalogInfo.clear();catalogPath.clear();catalogExpectedNames.clear();catalogMatches=false;catalogMessage="Catalog engine unavailable. Inspect any requested destination before retry.";if(draft!=verified)debounce.start();}else if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="Transaction engine unavailable.";if(draft!=verified)debounce.start();}else if(identityCopy(operation)){identityChange.clear();identityMessage="Engine unavailable. No copy confirmed; the original is unchanged.";}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="History engine unavailable.";}else validated=false;failure="Engine unavailable.";if(autoOperation){autoOperation=false;stopAutomatic("Automatic recovery stopped: engine unavailable.");}emit changed();}
  });
  connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&EditorController::finish);
 }
@@ -64,8 +65,22 @@ void EditorController::restoreUrl(const QUrl &url){if(url.isLocalFile()&&url.hos
 void EditorController::checkpoint(const QString &destination){if(loaded&&!running){debounce.stop();launch("editor-checkpoint",destination);}}
 void EditorController::restore(const QString &recovery){if(loaded&&!running){debounce.stop();launch("editor-recover",recovery);}}
 namespace {
+bool signerValid(const QJsonValue &v){return QRegularExpression("^SHA256:[A-Za-z0-9+/]{43}$").match(v.toString()).hasMatch();}
+bool identityValid(const QJsonValue &v){return v.isNull()||QRegularExpression("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$").match(v.toString()).hasMatch();}
 bool digestValid(const QString &s){return QRegularExpression("^[0-9a-f]{64}$").match(s).hasMatch();}
 bool localUrl(const QUrl &u){return u.isLocalFile()&&u.host().isEmpty()&&!u.hasQuery()&&!u.hasFragment();}
+// Recheck count, order and types here, so a wrong reply is never shown as verified.
+bool chainValid(const QJsonObject &obj,int expected){
+ const auto is=[&obj](const char *key,bool value){const auto v=obj.value(QLatin1String(key));return v.isBool()&&v.toBool()==value;};
+ const auto entries=obj.value("entries").toArray();
+ if(!is("signatures_verified",true)||!is("links_verified",true)||!is("completeness_verified",false)||!is("time_verified",false)||expected<1||entries.size()!=expected||obj.value("count").toInt()!=expected)return false;
+ for(int i=0;i<entries.size();++i){
+  const auto e=entries.at(i).toObject();
+  if(!digestValid(e.value("revision").toString())||!digestValid(e.value("parent").toString())||!signerValid(e.value("signer"))||!e.contains("document_id")||!identityValid(e.value("document_id")))return false;
+  if(i>0){const auto before=entries.at(i-1).toObject();if(e.value("parent")!=before.value("revision")||e.value("document_id")!=before.value("document_id"))return false;}
+ }
+ return true;
+}
 QStringList validRecipients(const QString &input){
  if(input.size()>1040)return {};
  const auto keys=input.split(QRegularExpression("[ \\t\\r\\n]+"),Qt::SkipEmptyParts);
@@ -95,6 +110,34 @@ void EditorController::inspectSignedRevision(const QUrl &record,const QUrl &sign
  historyPath=record.toLocalFile();historyMessage="Verifying revision signature…";debounce.stop();
  launch("editor-revision-inspect-signed",historyPath,{signature.toLocalFile(),trustedKey.toLocalFile()});
 }
+void EditorController::verifySignedHistory(const QVariantList &records){
+ if(!loaded||running)return;
+ clearHistory();
+ QStringList args;
+ for(const auto &item:records){
+  const auto entry=item.toMap();
+  const QUrl record=entry.value("record").toUrl(),signature=entry.value("signature").toUrl(),key=entry.value("key").toUrl();
+  if(!localUrl(record)||!localUrl(signature)||!localUrl(key)||!trustedFile(record.toLocalFile())||!record.toLocalFile().endsWith(".gmdrev")||!trustedFile(signature.toLocalFile())||!trustedFile(key.toLocalFile())){
+   historyMessage="Choose a local .gmdrev record, signature and trusted public key for every entry.";emit changed();return;
+  }
+  args<<record.toLocalFile()<<signature.toLocalFile()<<key.toLocalFile();
+ }
+ if(records.isEmpty()||records.size()>32){historyMessage="Choose 1–32 signed revisions, oldest first.";emit changed();return;}
+ chainExpected=int(records.size());historyMessage="Verifying signed history…";debounce.stop();
+ const auto first=args.takeFirst();launch("editor-revision-verify-history",first,args);
+}
+void EditorController::clearIdentity(){identityMessage.clear();emit changed();}
+void EditorController::saveIdentityCopy(const QUrl &destination,const QString &change){
+ if(!valid())return;
+ if(dirty()){identityMessage="Save your changes first. The copy is made from the saved document.";emit changed();return;}
+ const auto output=destination.toLocalFile();
+ const bool allowed=docId.isEmpty()?change=="assign":change=="renew"||change=="remove";
+ if(!allowed||!localUrl(destination)||!QFileInfo(output).isAbsolute()||!output.endsWith(".gmd")||output==path){
+  identityMessage="Choose an available change and a new local .gmd file.";emit changed();return;
+ }
+ identityChange=change;identityMessage="Saving a new copy…";debounce.stop();
+ launch("editor-identity-copy",path,{revision,output,change});
+}
 void EditorController::compareRevision(const QUrl &record){
  if(!loaded||running||historyInfo.isEmpty()||historyInfo.value("encrypted").toBool())return;
  historyComparison.clear();
@@ -114,7 +157,7 @@ void EditorController::restoreRevision(const QUrl &destination){
 }
 void EditorController::clearHistory(){
  if(running&&historyRead(operation))discardHistoryResult=true;
- historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage.clear();emit changed();
+ historyInfo.clear();historyComparison.clear();historyChain.clear();historyPath.clear();historyMessage.clear();emit changed();
 }
 void EditorController::snapshotEncryptedRevision(const QUrl &destination,const QString &recipients){
  if(!valid())return;
@@ -342,7 +385,7 @@ void EditorController::launch(const QString &op,const QString &destination,const
  if(op!="editor-open"&&!op.startsWith("editor-recover")&&!auxiliaryRead(op)&&(draft.toUtf8().size()>256*1024||QString::fromUtf8(draft.toUtf8())!=draft)){
   validated=false;failure="Draft exceeds byte limit or is not valid Unicode.";emit changed();return;
  }
- discardHistoryResult=false;discardTxnResult=false;discardCatalogResult=false;operation=op;pending=draft;response.clear();timedOut=false;running=true;failure.clear();message="Working…";emit changed();
+ discardHistoryResult=false;discardTxnResult=false;discardCatalogResult=false;if(historyRead(op))historyChain.clear();operation=op;pending=draft;response.clear();timedOut=false;running=true;failure.clear();message="Working…";emit changed();
  QStringList args;
  if(op.startsWith("editor-checkpoint"))args={op,revision,destination};
  else if(op.startsWith("editor-recover")||auxiliaryRead(op))args={op,destination};
@@ -371,6 +414,18 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   revision=next;initial=pending;saved=pending;verified=pending;validated=true;
   recoveryMessage.clear();message="Replacement, backup and receipt verified. Editing new revision.";
   emit changed();return;
+ }
+ if(identityCopy(operation)){
+  process.setArguments({});
+  const auto change=identityChange;identityChange.clear();
+  QJsonParseError err;const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();const auto id=obj.value("document_id");
+  const bool good=!timedOut&&code==0&&exit==QProcess::NormalExit&&response.size()<=65536&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1&&obj.value("saved").toBool()
+   &&obj.value("previous_revision").toString()==revision&&digestValid(obj.value("revision").toString())&&obj.value("revision").toString()!=revision
+   &&identityValid(id)&&(change=="remove"?id.isNull():id.isString()&&id.toString()!=docId);
+  identityMessage=!good?"New copy not confirmed. The original is unchanged; inspect the destination before retry."
+   :change=="remove"?QString("New copy saved without a document ID. You are still editing the original.")
+   :"New copy saved with ID "+id.toString()+". You are still editing the original.";
+  response.clear();message="Current document unchanged.";if(draft!=verified&&!saveFence)debounce.start();emit changed();return;
  }
  if(catalogOperation(operation)){
   process.setArguments({});
@@ -439,9 +494,11 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   const bool good=code==0&&exit==QProcess::NormalExit&&response.size()<=6*1024*1024&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1;
   const auto expected=historyInfo.value("revision").toString();
   const bool signedRead=operation.endsWith("-signed");
-  const bool signer=signedRead?QRegularExpression("^SHA256:[A-Za-z0-9+/]{43}$").match(obj.value("signer").toString()).hasMatch()&&obj.value("ancestry_verified").isBool()&&!obj.value("ancestry_verified").toBool():!obj.contains("signer");
+  const bool signer=signedRead?signerValid(obj.value("signer"))&&obj.value("ancestry_verified").isBool()&&!obj.value("ancestry_verified").toBool():!obj.contains("signer");
   if(good&&operation.startsWith("editor-revision-inspect")&&obj.value("signature_verified").toBool()==signedRead&&signer&&(obj.value("encrypted").toBool()==operation.endsWith("-encrypted"))&&digestValid(obj.value("revision").toString())&&digestValid(obj.value("parent").toString())&&obj.value("bytes").isDouble()&&obj.value("lines").isDouble()&&(obj.value("newline").toString()=="LF"||obj.value("newline").toString()=="CRLF")){
    historyInfo=obj.toVariantMap();historyMessage=signedRead?"Signature verified with the key you selected. The recorded parent is a signed claim, not a checked link.":obj.value("encrypted").toBool()?"Encrypted revision validated. Sender not authenticated.":"Selected revision validated. Plaintext record; not authenticated.";
+  }else if(good&&operation=="editor-revision-verify-history"&&chainValid(obj,chainExpected)){
+   historyChain=obj.toVariantMap();historyMessage="Every signature and link verified with the keys you selected. Signing times and missing or newer revisions are not checked.";
   }else if(good&&operation.startsWith("editor-revision-diff")&&(obj.value("encrypted").toBool()==operation.endsWith("-encrypted"))&&obj.value("left_revision").toString()==expected&&digestValid(obj.value("right_revision").toString())&&obj.value("identical").isBool()&&obj.value("left_changed_lines").isDouble()&&obj.value("right_changed_lines").isDouble()&&obj.value("rows").isArray()&&(obj.value("detail").toString()=="complete"||obj.value("detail").toString()=="summary-only")){
    historyComparison=obj.toVariantMap();historyMessage="Comparison verified. Unchanged outer lines omitted; large changes show summary only.";
   }else if(good&&operation.startsWith("editor-revision-restore")&&(obj.value("plaintext").toBool()==operation.endsWith("-plaintext"))&&obj.value("restored").toBool()&&obj.value("revision").toString()==expected){
@@ -498,6 +555,8 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
  if(operation=="editor-open"){
   if(!obj.value("source").isString()||obj.value("revision").toString().size()!=64){failure="Invalid source response.";emit changed();return;}
   lineEnding=obj.value("newline").toString();if(lineEnding!="LF"&&lineEnding!="CRLF"){failure="Unsupported source newline convention.";emit changed();return;}
+  if(!obj.contains("document_id")||!identityValid(obj.value("document_id"))){failure="Invalid source response.";emit changed();return;}
+  docId=obj.value("document_id").toString();
   initial=obj.value("source").toString();draft=initial;saved=initial;revision=obj.value("revision").toString();loaded=true;
  }
  model=obj.value("document").toObject().toVariantMap();verified=draft;validated=true;message="Valid draft · save a new copy";

@@ -31,6 +31,9 @@ class EditorController final:public QObject{
  Q_PROPERTY(QVariantMap history READ history NOTIFY changed)
  Q_PROPERTY(QVariantMap comparison READ comparison NOTIFY changed)
  Q_PROPERTY(QString historyNotice READ historyNotice NOTIFY changed)
+ Q_PROPERTY(QVariantMap signedChain READ signedChain NOTIFY changed)
+ Q_PROPERTY(QString documentId READ documentId NOTIFY changed)
+ Q_PROPERTY(QString identityNotice READ identityNotice NOTIFY changed)
  Q_PROPERTY(QVariantMap transactionIntent READ transactionIntent NOTIFY changed)
  Q_PROPERTY(QVariantMap transactionInspection READ transactionInspection NOTIFY changed)
  Q_PROPERTY(QString transactionNotice READ transactionNotice NOTIFY changed)
@@ -63,6 +66,9 @@ public:
  QVariantMap history()const{return historyInfo;}
  QVariantMap comparison()const{return historyComparison;}
  QString historyNotice()const{return historyMessage;}
+ QVariantMap signedChain()const{return historyChain;}
+ QString documentId()const{return docId;}
+ QString identityNotice()const{return identityMessage;}
  QVariantMap transactionIntent()const{return txnIntent;}
  QVariantMap transactionInspection()const{return txnInspection;}
  QString transactionNotice()const{return txnMessage;}
@@ -83,6 +89,9 @@ public:
  Q_INVOKABLE void disableAutomatic();
  Q_INVOKABLE void inspectRevision(const QUrl &record);
  Q_INVOKABLE void inspectSignedRevision(const QUrl &record,const QUrl &signature,const QUrl &trustedKey);
+ Q_INVOKABLE void verifySignedHistory(const QVariantList &records);
+ Q_INVOKABLE void saveIdentityCopy(const QUrl &destination,const QString &change);
+ Q_INVOKABLE void clearIdentity();
  Q_INVOKABLE void compareRevision(const QUrl &record);
  Q_INVOKABLE void restoreRevision(const QUrl &destination);
  Q_INVOKABLE void snapshotEncryptedRevision(const QUrl &destination,const QString &recipients);
@@ -128,6 +137,9 @@ private:
  QVariantMap model,historyInfo,historyComparison;
  QString historyPath,historyMessage;
  bool discardHistoryResult=false;
+ QVariantMap historyChain;
+ int chainExpected=0;
+ QString docId,identityMessage,identityChange;
  QVariantMap catalogInfo;
  QString catalogPath,catalogMessage;
  QStringList catalogExpectedNames;

@@ -68,6 +68,25 @@ with tempfile.TemporaryDirectory(prefix="gmd-identity-") as tmp:
         run("editor-revision-snapshot", named, sha(named.read_bytes()), p / "bad.gmdrev", data=bad, ok=False)
     run("editor-revision-snapshot", plain, sha(original), p / "bad.gmdrev", data=draft, ok=False)
     assert not (p / "bad.gmdrev").exists()
+    # guarded new copies for the editor: exact change, no overwrite, stale source refused
+    def save(source, change, dest, expected=None, ok=True):
+        r = run("editor-identity-copy", source, expected or sha(source.read_bytes()), p / dest, change, ok=ok)
+        return json.loads(r) if ok else None
+    before = {f: f.read_bytes() for f in (plain, named)}
+    reply = save(plain, "assign", "saved-id.gmd")
+    saved = p / "saved-id.gmd"
+    assert reply["document_id"] == identity(saved).strip() and reply["revision"] == sha(saved.read_bytes())
+    assert run("document-id-remove", saved) == original and saved.stat().st_mode & 0o777 == 0o600
+    assert save(named, "renew", "saved-new.gmd")["document_id"] not in (None, value)
+    assert save(named, "remove", "saved-none.gmd")["document_id"] is None
+    assert (p / "saved-none.gmd").read_bytes() == original
+    assert json.loads(run("editor-open", named))["document_id"] == value and json.loads(run("editor-open", plain))["document_id"] is None
+    for source, change, dest, expected in ((named, "assign", "no.gmd", None), (plain, "renew", "no.gmd", None), (plain, "remove", "no.gmd", None),
+                                           (plain, "other", "no.gmd", None), (plain, "assign", "no.txt", None), (plain, "assign", "no.gmd", "0" * 64),
+                                           (plain, "assign", "saved-id.gmd", None), (plain, "assign", "plain.gmd", None)):
+        save(source, change, dest, expected, ok=False)
+    assert not (p / "no.gmd").exists() and not list(p.glob(".goreemark-stage-*"))
+    assert all(f.read_bytes() == data for f, data in before.items())
     markdown = put(p / "note.md", b"# Note\n")
     run("document-id-assign", markdown, ok=False)
 print("Document identity: random UUID, exact removal, revision continuity, edit protection and no-output denial passed")

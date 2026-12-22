@@ -144,3 +144,6 @@ Optional random document ID in the metadata header, with explicit assign, renew 
 
 ## dev.38 signed revision history
 Verify a detached OpenSSH signature on one plaintext revision record, or an ordered history of signed records whose recorded parents link. Trust comes only from public keys the user supplies. Unsigned history still works and stays labeled as not authenticated. See docs/AUTHENTICATION.md.
+
+## dev.39 document identity and signed history in the editor
+Save a new copy with a document ID added, replaced or removed, and verify a whole signed history in the native editor. Originals are never changed. See docs/EDITOR.md.
