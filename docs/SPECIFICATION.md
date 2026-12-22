@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate, not a stable specification |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T09:44:00+00:00 |
+| Last edited | 2026-12-13T09:48:01+00:00 |
 
 ## Encoding and selection
 UTF-8, maximum 256 KiB; reject invalid UTF-8 and C0/C1 control characters except TAB, CR and LF. Preserve original bytes, including CRLF, without normalization. A first line exactly equal to `<!-- goreemark:0.1 -->` (LF/CRLF or EOF) opts into profile 0.1; any other first line beginning `<!-- goreemark:` is rejected. Otherwise interpret as CommonMark (no extensions). The marker is not rendered. Source is partitioned into ordered UTF-8 byte spans; a parent-linked semantic event index complements those spans. This is not yet a full typed, editable concrete syntax tree.
@@ -25,8 +25,12 @@ Exact recognized info strings:
 - gmd:callout warning
 - gmd:details
 - gmd:calc
+- gmd:table
+- gmd:chart bar
+- gmd:progress
+- gmd:quiz
 
-Callout and details payloads are literal text (not parsed as Markdown or expressions), escaped in a pre element. The calculation component is the only exception; see the restricted grammar below. Details renders native HTML details/summary, with fixed title. All other gmd: info strings in the active profile are rejected, not interpreted. Other fences retain ordinary Markdown semantics. Span offsets use UTF-8 bytes in the original source. Unknown future versions fail closed; preserving unsupported components for visual editing is future work.
+Callout and details payloads are literal text (not parsed as Markdown or expressions), escaped in a pre element. The calculation and structured presentation components use the restricted grammars below. Details renders native HTML details/summary, with fixed title. All other gmd: info strings in the active profile are rejected, not interpreted. Other fences retain ordinary Markdown semantics. Span offsets use UTF-8 bytes in the original source. Unknown future versions fail closed; preserving unsupported components for visual editing is future work.
 
 ## Bounded calculation blocks (experimental dev.3)
 
@@ -52,8 +56,19 @@ Limits: 8,192 bytes per parser-normalized program, 2,048 bytes per expression, 2
 
 Validation evaluates every recognized block; any failure rejects the document and returns a reason category plus the opening fence line (LF count). No partial output. Results are retained in the library's Calculation records with source byte spans and typed values. Rendering uses fixed section/pre markup and escaped text results in show order, separated by LF; formulas and declarations are not rendered. No HTML reparse of results. Inspect/structure report types and offsets only; source command returns original bytes after successful validation. Guarded edits revalidate calculations. No reactive UI, persistence, cross-block dependency graph, decimal arithmetic, or inline expressions.
 
+## Structured presentation components (experimental dev.4)
+
+Exact fenced info strings activate only in the GoreeMark 0.1 profile. Parser-normalized payloads are parsed as data, not Markdown, HTML or formulas. Values are plain nonempty UTF-8 fields with no leading/trailing whitespace or control characters; at most 256 bytes per field. LF/CRLF are supported through the Markdown code payload. Blank or extra lines are invalid except the normal final line terminator. Limits: 8,192 bytes per payload and 32 structured visual blocks total per document (separate from the calculation block limit).
+
+- `gmd:table`: first line `title: text`, second line column names separated by exact ` | `, then 1–64 data rows with exactly the same number of fields (1–12 columns). Headers must be distinct; pipes in individual fields are forbidden. Semantic HTML table, caption, column scope and visible literal values.
+- `gmd:chart bar`: first line `title: text`, then 1–32 unique category labels and nonnegative integer values separated by exact ` | `. No pipe in labels. Table with numeric values and native horizontal meter bars; common scale is largest value or 1 when all values are zero. Bars are aria-hidden because the exact numbers are adjacent.
+- `gmd:progress`: exactly three lines `label: text`, `value: unsigned_integer`, `max: unsigned_integer`. Max is positive and value cannot exceed max. Label-associated native progress element plus visible value/max text.
+- `gmd:quiz`: `question: text`, 2–8 distinct `choice: text` lines, `answer: n` (one-based choice index), optional single `explanation: text`. Ordered list and native details/summary disclose the answer; no form, submission, grading, persisted state or access control over the answer.
+
+Unsigned numeric fields consist solely of ASCII digits and have maximum 1,000,000,000; quiz index is further bounded by choice count. Unknown/duplicate/malformed fields, invalid ranges and excess limits reject the entire document with opening-fence line and reason category. No partial render. Typed VisualBlock values and source spans are accessible through the library; inspect reports kinds/spans only. All author text uses escaped text events; markup is fixed and attributes are numeric only. Guarded edits revalidate schemas. Native browser elements require no scripts/styles or external assets; actual rendering depends on the user agent. No claim of full accessibility or browser interoperability. See examples/learning-dashboard.gmd.
+
 ## Rendering contract
-Standalone inert HTML; raw HTML escaped; links rendered as label only, images as alt text; no href/src from document input, no network calls, forms, scripts, or plugin execution. CSP default-src none, base-uri none, form-action none; fixed title and charset. Task checkboxes disabled. No full browser security certification. Event budget 100,000; output cap 4 MiB. Output size checked before each append; parser peak memory and adversarial performance require further qualification.
+Standalone inert HTML; raw HTML escaped; links rendered as label only, images as alt text; no href/src from document input, no network calls, forms, scripts, or plugin execution. CSP default-src none, base-uri none, form-action none; fixed title and charset. Task checkboxes disabled. Native details, meter and progress elements may be emitted by the fixed component renderer. No full browser security certification. Event budget 100,000; output cap 4 MiB. Output size checked before each append; parser peak memory and adversarial performance require further qualification.
 
 ## CLI
 validate, inspect, source, render and structure accept a trusted local regular non-symlink file. No writes by the tool; stdout only; failures return nonzero and no rendered output. No guarantee against concurrent path substitution; do not use hostile directories. Redirect output explicitly to a new file; shell redirection itself may overwrite files. No service, network, account or telemetry.

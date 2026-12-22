@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T09:44:00+00:00 |
+| Last edited | 2026-12-13T09:48:01+00:00 |
 
 
 **Simple to write. Powerful to render.**
@@ -35,3 +35,6 @@ Parent-linked event index, complete byte partition, guarded body edits and optio
 
 ## Experimental calculation engine (dev.3)
 Restricted opt-in gmd:calc fences provide immutable scoped variables, checked i64 arithmetic, Boolean logic, comparisons and typed conditional results; output is escaped text. See examples/budget.gmd and docs/SPECIFICATION.md. No arbitrary execution, floating-point/decimal, reactive state or cross-block variables. No release.
+
+## Structured visual components (dev.4)
+Experimental typed tables, nonnegative integer bar charts with exact numeric fallback, native progress and answer-reveal quizzes. See examples/learning-dashboard.gmd and docs/SPECIFICATION.md. Fixed markup, escaped text, strict schemas and bounds; no reactive state or external resources. No release.
