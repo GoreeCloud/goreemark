@@ -102,3 +102,6 @@ Explicit age-encrypted validated revision snapshots, metadata inspection, bounde
 
 ## dev.24 native confidential history
 Native explicit encrypted revision snapshot, inspection, bounded visual comparison and confirmed plaintext new-copy export. See EDITOR.md. No implicit downgrade, automatic catalog or in-place replacement.
+
+## dev.25 experimental guarded local replacement
+Explicit Linux CLI replacement for private local directories with cooperating writers, validated revision, verified new backup, atomic rename and readback. No general CAS, native in-place save, shared storage or power-loss qualification. See EDITOR.md.
