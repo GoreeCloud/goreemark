@@ -19,6 +19,9 @@ class EditorController final:public QObject{
  Q_PROPERTY(bool valid READ valid NOTIFY changed)
  Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
  Q_PROPERTY(QString status READ status NOTIFY changed)
+ Q_PROPERTY(bool automaticEnabled READ automaticEnabled NOTIFY changed)
+ Q_PROPERTY(int automaticCount READ automaticCount NOTIFY changed)
+ Q_PROPERTY(QString automaticNotice READ automaticNotice NOTIFY changed)
  Q_PROPERTY(QString recoveryNotice READ recoveryNotice NOTIFY changed)
 public:
  explicit EditorController(QObject *parent=nullptr);
@@ -36,6 +39,9 @@ public:
  bool valid()const{return loaded&&!running&&validated&&draft==verified;}
  bool dirty()const{return loaded&&draft!=saved;}
  QString status()const{return message;}
+ bool automaticEnabled()const{return autoTimer.isActive();}
+ int automaticCount()const{return autoCount;}
+ QString automaticNotice()const{return autoMessage;}
  QString recoveryNotice()const{return recoveryMessage;}
  Q_INVOKABLE void update(const QString &text);
  Q_INVOKABLE void saveAs(const QString &path);
@@ -48,6 +54,8 @@ public:
  Q_INVOKABLE void restoreEncrypted(const QString &recovery,const QString &identity);
  Q_INVOKABLE void checkpointEncryptedUrl(const QUrl &destination,const QString &recipients);
  Q_INVOKABLE void restoreEncryptedUrl(const QUrl &recovery,const QUrl &identity);
+ Q_INVOKABLE void enableAutomatic(const QUrl &directory,const QString &recipients,int seconds);
+ Q_INVOKABLE void disableAutomatic();
  Q_INVOKABLE void selectForm(int){}
 signals:
  void changed();
@@ -58,7 +66,14 @@ private:
  void finish(int code,QProcess::ExitStatus exit);
  void stop(const QString &why);
  QProcess process;
- QTimer deadline,debounce;
+ QTimer deadline,debounce,autoTimer;
+ void automaticTick();
+ void stopAutomatic(const QString &message);
+ QString autoDirectory,autoMessage;
+ QStringList autoRecipients;
+ QByteArray autoLastDigest;
+ int autoCount=0;
+ bool autoOperation=false;
  QString engine,path,initial,draft,saved,verified,pending,revision,operation,failure,message,recoveryMessage,lineEnding;
  QByteArray response;
  QVariantMap model;

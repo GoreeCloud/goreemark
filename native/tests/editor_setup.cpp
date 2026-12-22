@@ -5,10 +5,17 @@
 #include <QQuickStyle>
 class Setup:public QObject{
  Q_OBJECT
+public:
+ Q_INVOKABLE bool pulseCheckpoint(){auto *timer=controller?controller->findChild<QTimer*>("automaticCheckpointTimer"):nullptr;return timer&&QMetaObject::invokeMethod(timer,"timeout",Qt::DirectConnection);}
+private:
+ EditorController *controller=nullptr;
 public slots:
  void applicationAvailable(){QQuickStyle::setStyle("Basic");}
  void qmlEngineAvailable(QQmlEngine *engine){
-  auto *c=new EditorController(engine);
+  auto *c=new EditorController(engine);controller=c;
+  engine->rootContext()->setContextProperty("checkpointTest",this);
+  engine->rootContext()->setContextProperty("autoDirectory",qEnvironmentVariable("GMD_AUTO_DIRECTORY"));
+  engine->rootContext()->setContextProperty("autoFailureDirectory",qEnvironmentVariable("GMD_AUTO_FAILURE_DIRECTORY"));
   engine->rootContext()->setContextProperty("editorController",c);
   engine->rootContext()->setContextProperty("copyPath",qEnvironmentVariable("GMD_COPY"));
   engine->rootContext()->setContextProperty("recoveryPath",qEnvironmentVariable("GMD_RECOVERY"));
