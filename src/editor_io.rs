@@ -75,7 +75,7 @@ pub fn open(bytes: &[u8]) -> Result<Value, String> {
     let revision = editor::revision(bytes);
     editor::prepare(bytes, &revision, bytes).map_err(|e| e.to_string())?;
     Ok(
-        json!({"version":1,"source":text,"revision":revision,"newline":if crlf{"CRLF"}else{"LF"},"document":model(bytes)?}),
+        json!({"version":1,"source":text,"document_id":crate::identity::get(bytes).map_err(|e| e.to_string())?,"revision":revision,"newline":if crlf{"CRLF"}else{"LF"},"document":model(bytes)?}),
     )
 }
 pub fn validate(original: &[u8], expected: &str, candidate: &[u8]) -> Result<Value, String> {
@@ -110,6 +110,37 @@ pub fn save_as(
     })?;
     Ok(
         json!({"version":1,"saved":true,"previous_revision":expected,"revision":editor::revision(encoded.as_bytes())}),
+    )
+}
+/// Save a new copy whose only difference is its document identity.
+/// The caller supplies the change; the original and any open draft are untouched.
+pub fn identity_copy(
+    original: &Path,
+    expected: &str,
+    dest: &Path,
+    change: impl FnOnce(&[u8]) -> Result<String, crate::identity::IdentityError>,
+) -> Result<Value, String> {
+    if !dest.is_absolute() || dest.extension().and_then(|x| x.to_str()) != Some("gmd") {
+        return Err("choose an absolute new .gmd destination".into());
+    }
+    let bytes = read(original)?;
+    if editor::revision(&bytes) != expected {
+        return Err("source revision conflict".into());
+    }
+    let candidate = change(&bytes).map_err(|e| e.to_string())?;
+    let revision = editor::revision(candidate.as_bytes());
+    // The copy must be admissible to the editor that will open it.
+    editor::prepare(candidate.as_bytes(), &revision, candidate.as_bytes())
+        .map_err(|e| e.to_string())?;
+    publish(dest, candidate.as_bytes(), MAX_SOURCE, || {
+        if editor::revision(&read(original)?) != expected {
+            return Err("source revision conflict".into());
+        }
+        Ok(())
+    })?;
+    Ok(
+        json!({"version":1,"saved":true,"previous_revision":expected,"revision":revision,
+        "document_id":crate::identity::get(candidate.as_bytes()).map_err(|e| e.to_string())?}),
     )
 }
 fn publish(

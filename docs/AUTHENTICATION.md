@@ -47,6 +47,6 @@ goreemark editor-revision-verify-history /private/first.gmdrev first.gmdrev.sig 
 - Links use content digests. If a document returns to an earlier exact content, more than one order of its records can be valid.
 - Key expiry, revocation and trust lists are not implemented.
 
-The native history panel verifies one signed revision at a time and clears its result on any failure or later unsigned inspection. Comparison and restoration after a verified inspection are tied to the verified content digest; the other record in a comparison is not verified. Encrypted revision records cannot be verified this way yet, because the signature would have to cover the decrypted record. Catalogs do not record signatures.
+The native history panel verifies one signed revision or, since dev.39, a whole signed history. It clears its result on any failure or later unsigned inspection. Comparison and restoration after a verified inspection are tied to the verified content digest; the other record in a comparison is not verified. Encrypted revision records cannot be verified this way yet, because the signature would have to cover the decrypted record. Catalogs do not record signatures.
 
 tools/check_signed_history.py makes signatures with OpenSSH, checks them separately with `ssh-keygen -Y verify`, and covers links, mixed signers, order, gaps, repeats, wrong keys, purposes, hashes and algorithms, changed or malformed records, and mixed documents. Only disposable test keys were used.

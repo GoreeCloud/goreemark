@@ -134,6 +134,43 @@ def signed_history(p):
     assert {f: f.read_bytes() for f in p.iterdir()} == before
 
 
+def signed_chain(p):
+    versions = [crlf(HEADER + b"# Version %d\n" % i) for i in range(5)]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SSH_A")}
+    for name in ("alice", "bob"):
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", str(p / name)], check=True, env=env)
+    source = put(p / "source.gmd", versions[0])
+    for i, name in ((1, "alice"), (2, "bob"), (3, "alice")):
+        saved = put(p / f"v{i - 1}.gmd", versions[i - 1])
+        record = p / f"r{i}.gmdrev"
+        run("editor-revision-snapshot", saved, sha(versions[i - 1]), record, data=versions[i].replace(b"\r\n", b"\n"))
+        subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", str(p / name), "-n", "goreemark-gmdrev-v1", "-O", "hashalg=sha512", str(record)],
+                       check=True, env=env, stderr=subprocess.DEVNULL)
+    # forwards to the real engine except for one valid reply that covers fewer records than requested
+    short = put(p / "short.json", json.dumps(run("editor-revision-verify-history", p / "r1.gmdrev", p / "r1.gmdrev.sig", p / "alice.pub")).encode())
+    confused = put(p / "confused.sig", b"x")
+    shim = put(p / "engine", f'#!/bin/sh\ncase "$*" in *"{confused}"*) exec /bin/cat "{short}";; esac\nexec "{engine}" "$@"\n'.encode())
+    shim.chmod(0o700)
+    before = {f: f.read_bytes() for f in p.iterdir()}
+    qt("tst_signed_chain.qml", source, shim, GMD_CHAIN=p, GMD_TRUSTED_KEY=p / "alice.pub", GMD_OTHER_KEY=p / "bob.pub", GMD_CONFUSED_SIGNATURE=confused)
+    assert {f: f.read_bytes() for f in p.iterdir()} == before
+
+
+def identity_copies(p, line):
+    source = put(p / "source.gmd", line(ORIGINAL))
+    qt("tst_identity.qml", source, GMD_ID_DIRECTORY=p)
+    assert source.read_bytes() == line(ORIGINAL)
+    show = lambda f: subprocess.run([str(engine), "document-id", str(f)], check=True, capture_output=True).stdout.strip()
+    first = show(p / "assigned.gmd")
+    expected = line(HEADER + b"<!-- gmd:meta\nid: " + first + b"\n-->\n# Original\n")
+    assert (p / "assigned.gmd").read_bytes() == expected and (p / "assigned.gmd").stat().st_mode & 0o777 == 0o600
+    named = p / "assigned.gmd"
+    qt("tst_identity.qml", named, GMD_ID_DIRECTORY=p)
+    second = show(p / "renewed.gmd")
+    assert second != first and (p / "renewed.gmd").read_bytes() == expected.replace(first, second)
+    assert (p / "removed.gmd").read_bytes() == line(ORIGINAL) and named.read_bytes() == expected
+
+
 def transaction(p):
     source = put(p / "source.gmd", crlf(ORIGINAL))
     for name in ("open", "post"):
@@ -164,6 +201,8 @@ def automatic(p):
 
 scenario(lambda p: editor(p, bytes))
 scenario(lambda p: editor(p, crlf))
-for case in (history, private_history, signed_history, transaction, automatic):
+scenario(lambda p: identity_copies(p, bytes))
+scenario(lambda p: identity_copies(p, crlf))
+for case in (history, private_history, signed_history, signed_chain, transaction, automatic):
     scenario(case)
 print("Native editor scenarios: separate CLI readback, sources and records preserved")

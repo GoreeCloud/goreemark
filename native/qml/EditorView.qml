@@ -275,6 +275,75 @@ Pane{
   id:historyPicker;fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"]
   onAccepted:controller.inspectRevision(selectedFile)
  }
+ FileDialog{
+  id:identityDestination;title:"Choose new copy";fileMode:FileDialog.SaveFile;nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd"
+  onAccepted:identityDialog.destination=selectedFile
+ }
+ Dialog{
+  id:identityDialog;objectName:"identityDialog";property url destination
+  // read from the visible choice, so the action always matches what is shown
+  readonly property string change:controller.documentId===""?"assign":removeId.checked?"remove":"renew"
+  title:"Document ID";modal:true;anchors.centerIn:parent;width:Math.min(480,root.width-24);height:Math.min(520,root.height-24)
+  closePolicy:controller.busy?Popup.NoAutoClose:Popup.CloseOnEscape|Popup.CloseOnPressOutside
+  footer:DialogButtonBox{Button{text:"Close";enabled:!controller.busy;onClicked:identityDialog.close()}}
+  onOpened:renewId.checked=true
+  onClosed:{identityDialog.destination="";controller.clearIdentity()}
+  contentItem:ScrollView{
+   clip:true;contentWidth:availableWidth
+   ColumnLayout{
+    width:identityDialog.availableWidth
+    Label{objectName:"currentIdentity";text:"Current ID: "+(controller.documentId||"none");textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
+    Label{text:"An ID keeps a document recognizable across revisions and copies. Anyone holding two copies with the same ID can link them. It does not prove who wrote the document. Each change saves a new copy; the open document is not changed.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Label{objectName:"assignIdentity";visible:controller.documentId==="";text:"The copy gets a new random ID.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    RadioButton{id:renewId;objectName:"renewIdentity";visible:controller.documentId!=="";text:"Give the copy a different ID";checked:true}
+    RadioButton{id:removeId;objectName:"removeIdentity";visible:controller.documentId!=="";text:"Remove the ID (author and other details stay)"}
+    Button{text:"Choose new copy…";enabled:!controller.busy;onClicked:identityDestination.open()}
+    Label{text:identityDialog.destination.toString();textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
+    Label{visible:controller.dirty;text:"Save your changes first. The copy is made from the saved document.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Button{objectName:"confirmIdentity";text:"Save new copy";enabled:identityDialog.destination.toString()!==""&&controller.valid&&!controller.dirty
+     onClicked:controller.saveIdentityCopy(identityDialog.destination,identityDialog.change)}
+    Label{objectName:"identityStatus";text:controller.identityNotice;textFormat:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true}
+   }
+  }
+ }
+ FileDialog{id:chainRecordPicker;title:"Choose signed revision";fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"];onAccepted:signedHistory.record=selectedFile}
+ FileDialog{id:chainSignaturePicker;title:"Choose its signature";fileMode:FileDialog.OpenFile;nameFilters:["SSH signature (*.sig)","All files (*)"];onAccepted:signedHistory.signature=selectedFile}
+ FileDialog{id:chainKeyPicker;title:"Choose its trusted public key";fileMode:FileDialog.OpenFile;nameFilters:["OpenSSH public key (*.pub)","All files (*)"];onAccepted:signedHistory.key=selectedFile}
+ Dialog{
+  id:signedHistory;objectName:"signedHistory";property var items:[];property url record;property url signature;property url key
+  title:"Verify signed history";modal:true;anchors.centerIn:parent;width:Math.min(720,root.width-24);height:Math.min(680,root.height-24)
+  closePolicy:controller.busy?Popup.NoAutoClose:Popup.CloseOnEscape|Popup.CloseOnPressOutside
+  footer:DialogButtonBox{Button{text:"Close";enabled:!controller.busy;onClicked:signedHistory.close()}}
+  onClosed:{signedHistory.items=[];signedHistory.record="";signedHistory.signature="";signedHistory.key="";controller.clearHistory()}
+  contentItem:ScrollView{
+   clip:true;contentWidth:availableWidth
+   ColumnLayout{
+    width:signedHistory.availableWidth
+    Label{text:"Add 1–32 signed revisions, oldest first. Each must link to the one before it. Get every public key from its owner another way. The key stays selected for the next revision.";wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Flow{
+     Layout.fillWidth:true;spacing:6
+     Button{text:"Choose revision…";enabled:!controller.busy;onClicked:chainRecordPicker.open()}
+     Button{text:"Choose signature…";enabled:!controller.busy;onClicked:chainSignaturePicker.open()}
+     Button{text:"Choose public key…";enabled:!controller.busy;onClicked:chainKeyPicker.open()}
+    }
+    Label{text:"Revision: "+signedHistory.record+"\nSignature: "+signedHistory.signature+"\nPublic key: "+signedHistory.key;textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
+    Flow{
+     objectName:"chainActions";Layout.fillWidth:true;spacing:6
+     Button{objectName:"addSignedRevision";text:"Add to history";enabled:!controller.busy&&signedHistory.items.length<32&&signedHistory.record.toString()!==""&&signedHistory.signature.toString()!==""&&signedHistory.key.toString()!==""
+      onClicked:{controller.clearHistory();signedHistory.items=signedHistory.items.concat([{record:signedHistory.record,signature:signedHistory.signature,key:signedHistory.key}]);signedHistory.record="";signedHistory.signature=""}}
+     Button{objectName:"removeSignedRevision";text:"Remove last";enabled:!controller.busy&&signedHistory.items.length>0;onClicked:{controller.clearHistory();signedHistory.items=signedHistory.items.slice(0,-1)}}
+     Button{objectName:"confirmSignedHistory";text:"Verify history";enabled:!controller.busy&&signedHistory.items.length>0;onClicked:controller.verifySignedHistory(signedHistory.items)}
+    }
+    Repeater{model:signedHistory.items;delegate:Label{required property int index;required property var modelData;text:(index+1)+". "+modelData.record+"\nKey: "+modelData.key;textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}}
+    Label{objectName:"signedHistoryStatus";text:controller.historyNotice;textFormat:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Repeater{
+     objectName:"signedHistoryRows";model:controller.signedChain.entries||[]
+     delegate:Label{objectName:"signedHistoryRow";required property int index;required property var modelData
+      text:"Verified "+(index+1)+" · signer "+modelData.signer+"\nRevision: "+modelData.revision+"\nParent: "+modelData.parent+"\nDocument ID: "+(modelData.document_id||"none");textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true}
+    }
+   }
+  }
+ }
  FileDialog{id:signedRecordPicker;title:"Choose signed revision";fileMode:FileDialog.OpenFile;nameFilters:["Revision snapshot (*.gmdrev)"];onAccepted:signedRevision.record=selectedFile}
  FileDialog{id:signaturePicker;title:"Choose detached signature";fileMode:FileDialog.OpenFile;nameFilters:["SSH signature (*.sig)","All files (*)"];onAccepted:signedRevision.signature=selectedFile}
  FileDialog{id:trustedKeyPicker;title:"Choose trusted public key";fileMode:FileDialog.OpenFile;nameFilters:["OpenSSH public key (*.pub)","All files (*)"];onAccepted:signedRevision.trustedKey=selectedFile}
@@ -321,6 +390,7 @@ Pane{
     Button{text:"Inspect revision…";enabled:!controller.busy;onClicked:historyPicker.open()}
     Button{text:"Inspect encrypted revision…";enabled:!controller.busy;onClicked:encryptedHistoryPicker.open()}
     Button{text:"Verify signed revision…";objectName:"verifySignedRevision";enabled:!controller.busy;onClicked:signedRevision.open()}
+    Button{text:"Verify signed history…";objectName:"verifySignedHistory";enabled:!controller.busy;onClicked:signedHistory.open()}
     Label{objectName:"historyStatus";text:controller.historyNotice;wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
     Label{objectName:"historyDetails";visible:!!controller.history.revision;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText
      text:controller.history.revision?"Revision: "+controller.history.revision+"\nSignature: "+(controller.history.signature_verified?"verified · signer "+controller.history.signer:"not checked")+"\nDocument ID: "+(controller.history.document_id||"none")+"\nRecorded parent: "+controller.history.parent+"\n"+controller.history.bytes+" bytes · "+controller.history.lines+" lines · "+controller.history.newline:""}
@@ -425,10 +495,12 @@ Pane{
   Label{text:"GoreeMark · source editor";font.pixelSize:24;font.bold:true;Layout.fillWidth:true}
   Label{visible:controller.openedSource;text:"Editing: "+controller.documentPath;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;textFormat:Text.PlainText}
   Label{text:"Local draft. Save copy preserves the original and continues editing the new copy. Experimental replacement is separate and requires explicit confirmation. Plain recovery copies are unencrypted. Choose encrypted recovery for confidential drafts.";wrapMode:Text.Wrap;Layout.fillWidth:true}
-  RowLayout{
+  Flow{
+   objectName:"mainActions";Layout.fillWidth:true;spacing:5
    Button{text:"Undo";objectName:"undo";enabled:source.canUndo&&!controller.busy;onClicked:source.undo()}
    Button{text:"Redo";objectName:"redo";enabled:source.canRedo&&!controller.busy;onClicked:source.redo()}
    Button{text:"Save copy…";objectName:"save";enabled:controller.valid;onClicked:destination.open()}
+   Button{text:"Document ID…";objectName:"documentIdentity";enabled:controller.openedSource&&!controller.busy;onClicked:identityDialog.open()}
    Button{text:"Revision…";objectName:"revisionSnapshot";enabled:controller.valid;onClicked:snapshotPicker.open()}
   }
   Button{text:"Experimental replace original…";objectName:"guardedSave";enabled:controller.valid&&controller.dirty;onClicked:guardedSave.open()}
