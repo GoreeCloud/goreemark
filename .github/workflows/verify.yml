@@ -77,3 +77,5 @@ jobs:
         run: python3 tools/check_save_receipt.py target/release/goreemark
       - name: Explicit receipt-bound stage recovery
         run: python3 tools/check_stage_recovery.py target/release/goreemark
+      - name: Explicit persistent revision catalog
+        run: python3 tools/check_catalog.py target/release/goreemark

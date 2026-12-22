@@ -126,3 +126,6 @@ Explicit private local replacement, verified backup and intent receipt, exact re
 
 ## dev.32 verified save-copy binding
 Save copy explicitly switches the editor to the verified new path and exact revision; original preserved, failure retains original binding. Subsequent guarded replacement targets only the copy. See EDITOR.md.
+
+## dev.33 persistent revision catalogs
+Explicit immutable private .gmdcat manifest of up to 32 selected plaintext revision records, separate metadata inspection and exact record verification. No automatic discovery, encrypted catalog or authenticated ancestry claim. See EDITOR.md.
