@@ -1,0 +1,20 @@
+<!-- goreemark:0.1 -->
+<!-- gmd:meta
+title: Simple family budget
+language: en-US
+-->
+# Budget calculation
+
+The calculation uses integer cents rather than floating-point currency.
+
+```gmd:calc
+let unit_cents = 2500
+let quantity = 4
+let total_cents = unit_cents * quantity
+let budget_cents = 12000
+show total_cents
+show budget_cents - total_cents
+show if(total_cents <= budget_cents, "Within budget", "Over budget")
+```
+
+All values are calculated locally. The source remains unchanged.

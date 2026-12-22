@@ -31,6 +31,27 @@ fn cli_round_trip_and_denial() {
     assert!(!run("validate").status.success());
     assert!(run("render").stdout.is_empty());
     assert_eq!(fs::read(&path).unwrap(), b"<!-- goreemark:9 -->");
+    let calc = b"<!-- goreemark:0.1 -->\n```gmd:calc\nlet price = 25\nshow price * 4\n```\n";
+    fs::write(&path, calc).unwrap();
+    assert!(run("validate").status.success());
+    let output = run("render");
+    assert!(output.status.success());
+    assert!(String::from_utf8(output.stdout)
+        .unwrap()
+        .contains("<pre>100</pre>"));
+    assert_eq!(run("source").stdout, calc);
+    assert!(!String::from_utf8(run("inspect").stdout)
+        .unwrap()
+        .contains("price"));
+    let invalid = b"<!-- goreemark:0.1 -->\n```gmd:calc\nshow 100\nshow 1/0\n```\n";
+    fs::write(&path, invalid).unwrap();
+    let output = run("render");
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8(output.stderr)
+        .unwrap()
+        .contains("arithmetic"));
+    assert_eq!(fs::read(&path).unwrap(), invalid);
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir).unwrap();
 }

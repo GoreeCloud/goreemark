@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate, not a stable specification |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T09:39:31+00:00 |
+| Last edited | 2026-12-13T09:44:00+00:00 |
 
 ## Encoding and selection
 UTF-8, maximum 256 KiB; reject invalid UTF-8 and C0/C1 control characters except TAB, CR and LF. Preserve original bytes, including CRLF, without normalization. A first line exactly equal to `<!-- goreemark:0.1 -->` (LF/CRLF or EOF) opts into profile 0.1; any other first line beginning `<!-- goreemark:` is rejected. Otherwise interpret as CommonMark (no extensions). The marker is not rendered. Source is partitioned into ordered UTF-8 byte spans; a parent-linked semantic event index complements those spans. This is not yet a full typed, editable concrete syntax tree.
@@ -24,8 +24,33 @@ Exact recognized info strings:
 - gmd:callout tip
 - gmd:callout warning
 - gmd:details
+- gmd:calc
 
-Component payload is literal text (not parsed as Markdown or expressions), escaped in a pre element. Details renders native HTML details/summary, with fixed title. All other gmd: info strings in the active profile are rejected, not interpreted. Other fences retain ordinary Markdown semantics. Span offsets use UTF-8 bytes in the original source. Unknown future versions fail closed; preserving unsupported components for visual editing is future work.
+Callout and details payloads are literal text (not parsed as Markdown or expressions), escaped in a pre element. The calculation component is the only exception; see the restricted grammar below. Details renders native HTML details/summary, with fixed title. All other gmd: info strings in the active profile are rejected, not interpreted. Other fences retain ordinary Markdown semantics. Span offsets use UTF-8 bytes in the original source. Unknown future versions fail closed; preserving unsupported components for visual editing is future work.
+
+## Bounded calculation blocks (experimental dev.3)
+
+The exact fenced info string `gmd:calc` in the opt-in profile declares an independent calculation scope. CommonMark fence semantics apply, including parser-normalized code payload, container nesting and EOF termination. Outside the opt-in profile these blocks are ordinary code. Inline substitution, other fence payloads and metadata never evaluate expressions.
+
+````markdown
+```gmd:calc
+let unit_cents = 2500
+let quantity = 4
+let total_cents = unit_cents * quantity
+show total_cents
+show if(total_cents <= 12000, "Within budget", "Over budget")
+```
+````
+
+Statements are one per nonblank line; trim ASCII spaces/tabs at the ends. Declaration syntax is `let name = expression` (exact single space separators around the name and equals); output syntax is `show expression`. Identifiers are ASCII letter or underscore followed by ASCII letters, digits or underscores, at most 32 bytes; reserved words are let, show, true, false and if. Bindings are immutable, unique per block, usable only after declaration. At least one show statement is required. Blocks share no variables or state.
+
+Value types: signed 64-bit integer, Boolean true/false, UTF-8 text literal in double quotes. Text supports escaped double quote and backslash only, no control characters. No floating-point, decimal, implicit coercion or string arithmetic. Use integer minor units explicitly for monetary examples; division truncates toward zero, remainder has the dividend sign, and overflow/zero division fail. Integer literal magnitude must fit i64::MAX; the minimum value can be expressed by subtraction. No locale, current time, random number, network, files, environment or host callbacks.
+
+Precedence from lowest to highest: ||, &&, == !=, < <= > >=, + -, * / %, unary - !, parentheses/atoms. Binary operators are left-associative. Arithmetic and ordering require integers; Boolean operators require Booleans; equality/inequality require matching types. The only special expression is `if(condition, yes, no)`, with Boolean condition and matching branch types. All operands and both branches are evaluated eagerly: invalid arithmetic or unresolved names anywhere reject the entire block. This is deterministic selection, not lazy control flow. No user-defined calls, loops, assignments after declaration, property/index access, imports or arbitrary code.
+
+Limits: 8,192 bytes per parser-normalized program, 2,048 bytes per expression, 256 tokens per expression, maximum recursive expression depth 32 (root depth zero), 64 nonblank statements, 1,024 bytes per decoded text literal, 8,192 bytes of output accounting (one separator byte per show), 32 calculation blocks per document. Existing document and HTML limits remain. No general CPU/memory sandbox certification.
+
+Validation evaluates every recognized block; any failure rejects the document and returns a reason category plus the opening fence line (LF count). No partial output. Results are retained in the library's Calculation records with source byte spans and typed values. Rendering uses fixed section/pre markup and escaped text results in show order, separated by LF; formulas and declarations are not rendered. No HTML reparse of results. Inspect/structure report types and offsets only; source command returns original bytes after successful validation. Guarded edits revalidate calculations. No reactive UI, persistence, cross-block dependency graph, decimal arithmetic, or inline expressions.
 
 ## Rendering contract
 Standalone inert HTML; raw HTML escaped; links rendered as label only, images as alt text; no href/src from document input, no network calls, forms, scripts, or plugin execution. CSP default-src none, base-uri none, form-action none; fixed title and charset. Task checkboxes disabled. No full browser security certification. Event budget 100,000; output cap 4 MiB. Output size checked before each append; parser peak memory and adversarial performance require further qualification.
@@ -34,7 +59,7 @@ Standalone inert HTML; raw HTML escaped; links rendered as label only, images as
 validate, inspect, source, render and structure accept a trusted local regular non-symlink file. No writes by the tool; stdout only; failures return nonzero and no rendered output. No guarantee against concurrent path substitution; do not use hostile directories. Redirect output explicitly to a new file; shell redirection itself may overwrite files. No service, network, account or telemetry.
 
 ## Deferred
-Full typed CST/visual editing, expanded metadata schemas, variables and calculations, nested structured components, packages, URI capability policy, signatures, conversion, native/web SDKs, integration and conformance corpus. No .gmdx support. No Stable/Anchor claim.
+Full typed CST/visual editing, expanded metadata schemas, decimal arithmetic, inline and cross-block expressions, reactive calculations, nested structured components, packages, URI capability policy, signatures, conversion, native/web SDKs, integration and conformance corpus. No .gmdx support. No Stable/Anchor claim.
 
 ## CommonMark corpus evidence
 Use tools/check_commonmark.py with the external 0.31.2 spec.json (John MacFarlane and contributors, CC BY-SA 4.0; https://spec.commonmark.org/0.31.2/spec.json). Corpus is not vendored. SHA-256 d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20. The local candidate processed 652 examples: 428 exact HTML, 21 equivalent HTML token streams, 203 policy-sensitive differences, zero unexpected under the harness classification, 652 exact source readbacks. Policy-sensitive examples are not counted as conformance passes; they may contain deliberate inert-rendering differences and other discrepancies. No full CommonMark conformance claim.

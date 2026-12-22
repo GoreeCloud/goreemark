@@ -23,3 +23,9 @@ jobs:
         run: cargo +1.85.0 test --locked
       - name: Release-profile build
         run: cargo +1.85.0 build --locked --release
+      - name: CommonMark safe-renderer baseline
+        run: |
+          set -eu
+          corpus="$RUNNER_TEMP/commonmark-0.31.2.json"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 30 --max-filesize 1000000 https://spec.commonmark.org/0.31.2/spec.json -o "$corpus"
+          python3 tools/check_commonmark.py target/release/goreemark "$corpus" --baseline
