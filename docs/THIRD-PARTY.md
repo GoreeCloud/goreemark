@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.5 |
+| Internal document revision | rev.6 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:25:23+00:00 |
+| Last edited | 2026-12-13T10:34:59+00:00 |
 
 Cargo.lock pins crates.io registry checksums. Local package manifests inspected:
 - pulldown-cmark 0.13.6 and pulldown-cmark-escape 0.11.0 — MIT; https://github.com/raphlinus/pulldown-cmark
@@ -233,3 +233,6 @@ Pinned age 0.13.0 (MIT OR Apache-2.0, https://github.com/str4d/rage), legacy fea
 | x25519-dalek | 3.0.0 | BSD-3-Clause |
 | zerofrom | 0.1.8 | Unicode-3.0 |
 | zerovec | 0.11.9 | Unicode-3.0 |
+
+## dev.11 native host dependencies
+Pinned serde_json 1.0.157 (MIT OR Apache-2.0, serde-rs/json), itoa 1.0.19 (MIT OR Apache-2.0, dtolnay/itoa), zmij 1.0.23 (MIT, dtolnay/zmij). Cargo.lock pins 197 registry versions; OSV batch one pre-existing informational basic-toml 0.1.10 RUSTSEC-2026-0374, no new matches. Existing Qt Quick/Controls/Test SDK 6.12.0 dynamically linked locally; no redistribution. Full Qt provenance/advisory/license/distribution qualification pending. Selected public GC UI alpha token values from ref 31513cd3f, MIT. No full host integration claim.

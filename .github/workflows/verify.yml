@@ -47,3 +47,5 @@ jobs:
           echo "22ed034e16d8a7662d94dbb8d9f644f01284c6d87bc6b619903e38ba91125337  $deb" | sha256sum -c -
           dpkg-deb -x "$deb" "$RUNNER_TEMP/age-interop"
           python3 tools/check_confidential.py target/release/goreemark "$RUNNER_TEMP/age-interop/usr/bin/age" "$RUNNER_TEMP/age-interop/usr/bin/age-keygen"
+      - name: Native form host protocol
+        run: python3 tools/check_host.py target/release/goreemark
