@@ -94,19 +94,22 @@ def history(p):
 
 
 def private_history(p):
-    source = put(p / "source.gmd", crlf(ORIGINAL))
+    # these records carry a document identity; the plaintext history scenario has none
+    named = lambda data: data.replace(HEADER, HEADER + b"<!-- gmd:meta\nid: 0f8fad5b-d9cb-469f-a165-70867728950e\n-->\n")
+    source = put(p / "source.gmd", crlf(named(ORIGINAL)))
     revision = sha(source.read_bytes())
     identity, recipient = key(p / "identity")
     other, other_recipient = key(p / "other")
     for name, draft, to in (("left", ORIGINAL, recipient), ("right", UPDATED, other_recipient)):
-        run("editor-revision-snapshot-encrypted", source, revision, p / f"{name}.gmdrev.age", to, data=draft)
+        run("editor-revision-snapshot-encrypted", source, revision, p / f"{name}.gmdrev.age", to, data=named(draft))
     before = {f: f.read_bytes() for f in p.iterdir()}
     qt("tst_private_history.qml", source, GMD_PRIVATE_LEFT=p / "left.gmdrev.age", GMD_PRIVATE_RIGHT=p / "right.gmdrev.age",
        GMD_PRIVATE_SNAPSHOT=p / "draft.gmdrev.age", GMD_PRIVATE_EXPORT=p / "export.gmd",
-       GMD_IDENTITY=identity, GMD_OTHER_IDENTITY=other, GMD_RECIPIENT=recipient)
-    assert (p / "export.gmd").read_bytes() == crlf(ORIGINAL)
+       GMD_IDENTITY=identity, GMD_OTHER_IDENTITY=other, GMD_RECIPIENT=recipient,
+       GMD_DOCUMENT_ID="0f8fad5b-d9cb-469f-a165-70867728950e")
+    assert (p / "export.gmd").read_bytes() == crlf(named(ORIGINAL))
     info = run("editor-revision-inspect-encrypted", p / "draft.gmdrev.age", identity)
-    assert info["revision"] == sha(crlf(ORIGINAL + b"\nunsaved text")) and info["parent"] == revision
+    assert info["revision"] == sha(crlf(named(ORIGINAL) + b"\nunsaved text")) and info["parent"] == revision
     assert all(f.read_bytes() == data for f, data in before.items())
 
 

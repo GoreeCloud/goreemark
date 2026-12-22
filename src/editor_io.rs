@@ -319,11 +319,22 @@ pub fn snapshot_revision(
 pub fn inspect_revision(path: &Path) -> Result<Value, String> {
     inspect_record(&read_revision(path)?)
 }
+/// The identity travels inside the exact recorded source; the record format is unchanged.
+fn record_document(record: &Value) -> Result<Option<String>, String> {
+    let source = record["source"].as_str().ok_or("missing source")?;
+    crate::identity::get(source.as_bytes()).map_err(|e| e.to_string())
+}
+/// Unknown unless both records carry an identity. A match is not proof of origin.
+fn same_document(a: &Value, b: &Value) -> Result<Option<bool>, String> {
+    Ok(record_document(a)?
+        .zip(record_document(b)?)
+        .map(|(x, y)| x == y))
+}
 fn inspect_record(record: &Value) -> Result<Value, String> {
     let source = record["source"].as_str().ok_or("missing source")?;
     let (_, crlf) = normalized(source.as_bytes())?;
     Ok(
-        json!({"version":1,"parent":record["parent"],"revision":record["revision"],
+        json!({"version":1,"document_id":record_document(record)?,"parent":record["parent"],"revision":record["revision"],
        "bytes":source.len(),"lines":source.lines().count(),"newline":if crlf{"CRLF"}else{"LF"}}),
     )
 }
@@ -345,7 +356,7 @@ pub fn compare_revisions(left: &Path, right: &Path) -> Result<Value, String> {
         .count();
     Ok(
         json!({"version":1,"identical":x==y,"left_revision":a["revision"],
-      "right_revision":b["revision"],"same_recorded_parent":a["parent"]==b["parent"],
+      "right_revision":b["revision"],"same_recorded_parent":a["parent"]==b["parent"],"same_document":same_document(&a,&b)?,
       "common_prefix_lines":prefix,"common_suffix_lines":suffix,
       "left_changed_lines":xs.len()-prefix-suffix,"right_changed_lines":ys.len()-prefix-suffix}),
     )
@@ -383,7 +394,7 @@ fn diff_records(a: &Value, b: &Value) -> Result<Value, String> {
     let l = &xs[prefix..xs.len() - suffix];
     let r = &ys[prefix..ys.len() - suffix];
     let mut result = json!({"version":1,"identical":x==y,"left_revision":a["revision"],
-      "right_revision":b["revision"],"same_recorded_parent":a["parent"]==b["parent"],
+      "right_revision":b["revision"],"same_recorded_parent":a["parent"]==b["parent"],"same_document":same_document(a,b)?,
       "common_prefix_lines":prefix,"common_suffix_lines":suffix,
       "left_changed_lines":l.len(),"right_changed_lines":r.len(),"rows":[],"detail":"complete"});
     if l.len() + r.len() > 512

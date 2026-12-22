@@ -9,6 +9,7 @@ pub mod editor;
 pub mod editor_io;
 pub mod expression;
 pub mod host;
+pub mod identity;
 pub mod layout;
 pub mod media;
 pub mod metadata;

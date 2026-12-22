@@ -236,3 +236,6 @@ Pinned age 0.13.0 (MIT OR Apache-2.0, https://github.com/str4d/rage), legacy fea
 
 ## dev.11 native host dependencies
 Pinned serde_json 1.0.157 (MIT OR Apache-2.0, serde-rs/json), itoa 1.0.19 (MIT OR Apache-2.0, dtolnay/itoa), zmij 1.0.23 (MIT, dtolnay/zmij). Cargo.lock pins 197 registry versions; OSV batch one pre-existing informational basic-toml 0.1.10 RUSTSEC-2026-0374, no new matches. Existing Qt Quick/Controls/Test SDK 6.12.0 dynamically linked locally; no redistribution. Full Qt provenance/advisory/license/distribution qualification pending. Selected public GC UI alpha token values from ref 31513cd3f, MIT. No full host integration claim.
+
+## dev.37 direct use of getrandom
+getrandom 0.4.4 (MIT OR Apache-2.0, https://github.com/rust-random/getrandom) is now a direct dependency of the command-line program, which uses it only to create random document identities. It was already locked through age and zip, so no package was added. OSV query on 2026-12-22 for all 197 locked registry packages: basic-toml 0.1.10: RUSTSEC-2026-0374.

@@ -300,3 +300,18 @@ The older native editor suites had no runnable script. This command builds their
 ```sh
 python3 tools/check_native_editor.py ENGINE QT_EDITOR_TEST_BINARY AGE_KEYGEN
 ```
+
+## dev.37: document identity in revision history
+
+```sh
+goreemark document-id FILE
+goreemark document-id-assign FILE
+goreemark document-id-renew FILE
+goreemark document-id-remove FILE
+```
+
+The last three print a complete candidate document to standard output and never write a file. `assign` refuses a document that already has an identity. Use `renew` when a copy becomes a separate document, and `remove` before sharing a copy that should not be linkable. Removing an assigned identity restores the original bytes exactly; the one exception is a file holding only the marker with no line ending, which keeps the added line ending.
+
+Revision inspection reports `document_id`, and comparison reports `same_document`: true or false when both records have an identity, and null when either does not. The native history panel shows both, for plaintext and encrypted records. The values are read from the recorded source, so the revision and catalog formats are unchanged and existing records stay valid. Catalogs do not yet store or compare identities. The native editor cannot yet assign, renew or remove one.
+
+tools/check_identity.py checks random UUID form, exact removal, preserved rendering, edit protection, and continuity through revisions, restoration and packages.

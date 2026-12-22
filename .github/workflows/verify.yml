@@ -57,6 +57,8 @@ jobs:
         run: python3 tools/check_format_discovery.py
       - name: Guarded adoption and SDK CLI
         run: python3 tools/check_adoption.py target/release/goreemark
+      - name: Stable document identity
+        run: python3 tools/check_identity.py target/release/goreemark
       - name: Linux editor guarded save-as
         run: python3 tools/check_editor.py target/release/goreemark
       - name: Linux explicit recovery checkpoint

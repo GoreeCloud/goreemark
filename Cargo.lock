@@ -689,11 +689,12 @@ dependencies = [
 
 [[package]]
 name = "goreemark"
-version = "0.1.0-dev.36"
+version = "0.1.0-dev.37"
 dependencies = [
  "age",
  "base64 0.22.1",
  "ed25519-dalek",
+ "getrandom",
  "png",
  "pulldown-cmark",
  "serde_json",

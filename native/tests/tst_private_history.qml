@@ -33,6 +33,7 @@ Item{
    findChild(action,"confirmProtectedAction").clicked()
    tryVerify(()=>!editorController.busy&&!!editorController.history.encrypted,10000)
    compare(editorController.history.newline,"CRLF")
+   verify(GMD_DOCUMENT_ID.length===36&&findChild(dialog,"historyDetails").text.includes("Document ID: "+GMD_DOCUMENT_ID))
    verify(!findChild(dialog,"restoreHistory").enabled)
    action.mode="compare";action.record="file://"+GMD_PRIVATE_RIGHT
    action.leftIdentity="file://"+GMD_IDENTITY
@@ -42,6 +43,7 @@ Item{
    findChild(action,"confirmProtectedAction").clicked()
    tryVerify(()=>!editorController.busy&&!!editorController.comparison.encrypted,10000)
    compare(editorController.comparison.rows.length,2)
+   verify(findChild(dialog,"historyComparison").text.includes("Same document ID"))
    compare(editorController.comparison.rows[0].text,"# Original")
    compare(editorController.comparison.rows[1].text,"# Updated")
    let rows=findChild(dialog,"diffRows")
