@@ -88,3 +88,6 @@ Native explicit encrypted revision snapshot, inspection, bounded visual comparis
 
 ## dev.25 experimental guarded local replacement
 Explicit Linux CLI replacement for private local directories with cooperating writers, validated revision, verified new backup, atomic rename and readback. No general CAS, native in-place save, shared storage or power-loss qualification. See EDITOR.md.
+
+## dev.26 interrupted-save qualification
+Four actual controlled child-process termination cases on local ext4, exact source and backup readback, lock release and explicit subsequent transaction. See EDITOR.md. Native in-place save, power-loss and storage qualification remain outstanding.

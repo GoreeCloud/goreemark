@@ -585,6 +585,8 @@ pub fn replace_local(
     // Persist candidate first, then exclusive exact backup; never roll back by
     // replacing an unknown current revision or removing a published backup.
     let mut stage = stage_bytes(parent, encoded.as_bytes(), MAX_SOURCE)?;
+    #[cfg(test)]
+    transaction_fault("after_stage")?;
     let staged = stage.0.as_ref().ok_or("missing stage")?;
     let sm = fs::symlink_metadata(staged).map_err(|_| "cannot inspect stage")?;
     if sm.uid() != initial.uid() || sm.gid() != initial.gid() || sm.mode() & 0o7777 != 0o600 {
@@ -606,6 +608,8 @@ pub fn replace_local(
     directory
         .sync_all()
         .map_err(|_| "replacement durability uncertain; backup retained; inspect state")?;
+    #[cfg(test)]
+    transaction_fault("after_directory_sync")?;
     if read(original).ok().as_deref() != Some(encoded.as_bytes())
         || read(backup).ok().as_deref() != Some(original_bytes.as_slice())
     {
@@ -618,7 +622,16 @@ pub fn replace_local(
 #[cfg(test)]
 thread_local! {static TRANSACTION_FAULT:std::cell::Cell<&'static str>=const{std::cell::Cell::new("")};}
 #[cfg(test)]
+thread_local! {static TRANSACTION_PAUSE:std::cell::Cell<&'static str>=const{std::cell::Cell::new("")};}
+#[cfg(test)]
 fn transaction_fault(point: &str) -> Result<(), String> {
+    if TRANSACTION_PAUSE.with(|f| f.get() == point) {
+        println!("GMD_TEST_PAUSED:{point}");
+        std::io::stdout().flush().expect("flush pause");
+        loop {
+            std::thread::park();
+        }
+    }
     if TRANSACTION_FAULT.with(|f| f.get() == point) {
         Err("synthetic interruption; inspect source and backup".into())
     } else {
@@ -665,6 +678,131 @@ mod transaction_tests {
                     after.as_slice()
                 }
             );
+        }
+    }
+    // Run the same test executable as an isolated child, stop at exact
+    // persistence boundaries, and terminate only that owned child.
+    #[test]
+    fn process_termination_preserves_known_state() {
+        use std::io::{BufRead, BufReader};
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::{Command, Stdio};
+        use std::time::Duration;
+        const POINTS: [&str; 4] = [
+            "after_stage",
+            "before_replace",
+            "after_replace",
+            "after_directory_sync",
+        ];
+        const BEFORE: &[u8] = b"<!-- goreemark:0.1 -->\n# Original\n";
+        const AFTER: &[u8] = b"<!-- goreemark:0.1 -->\n# Updated\n";
+        if let Some(point) = std::env::var_os("GMD_TEST_INTERRUPT_POINT") {
+            let point = POINTS
+                .into_iter()
+                .find(|p| point == *p)
+                .expect("valid test point");
+            let dir =
+                std::path::PathBuf::from(std::env::var_os("GMD_TEST_FIXTURE").expect("fixture"));
+            let source = dir.join("source.gmd");
+            let mut f = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&source)
+                .unwrap();
+            f.write_all(BEFORE).unwrap();
+            f.sync_all().unwrap();
+            drop(f);
+            TRANSACTION_PAUSE.with(|v| v.set(point));
+            let result = replace_local(
+                &source,
+                &editor::revision(BEFORE),
+                AFTER,
+                &dir.join("backup.gmd"),
+            );
+            panic!("child unexpectedly completed: {result:?}");
+        }
+        for point in POINTS {
+            let dir = std::env::temp_dir().join(format!(
+                "gmd-kill-test-{}-{}",
+                std::process::id(),
+                COUNTER.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&dir).unwrap();
+            let fixture = Fixture(dir);
+            fs::set_permissions(&fixture.0, fs::Permissions::from_mode(0o700)).unwrap();
+            let mut child = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "editor_io::transaction_tests::process_termination_preserves_known_state",
+                    "--nocapture",
+                    "--test-threads=1",
+                ])
+                .env("GMD_TEST_INTERRUPT_POINT", point)
+                .env("GMD_TEST_FIXTURE", &fixture.0)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let stdout = child.stdout.take().unwrap();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let marker = format!("GMD_TEST_PAUSED:{point}");
+            let reader = std::thread::spawn(move || {
+                for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                    if line.contains(&marker) {
+                        let _ = tx.send(());
+                        break;
+                    }
+                }
+            });
+            let reached = rx.recv_timeout(Duration::from_secs(15));
+            let _ = child.kill();
+            let status = child.wait().unwrap();
+            reader.join().unwrap();
+            assert!(reached.is_ok(), "child did not reach {point}");
+            assert_eq!(status.signal(), Some(9));
+            let source = fixture.0.join("source.gmd");
+            let backup = fixture.0.join("backup.gmd");
+            let committed = matches!(point, "after_replace" | "after_directory_sync");
+            assert_eq!(
+                fs::read(&source).unwrap(),
+                if committed { AFTER } else { BEFORE }
+            );
+            if point == "after_stage" {
+                assert!(!backup.exists());
+            } else {
+                assert_eq!(fs::read(&backup).unwrap(), BEFORE);
+            }
+            let directory = File::open(&fixture.0).unwrap();
+            directory
+                .try_lock()
+                .expect("dead writer released directory lock");
+            drop(directory);
+            // Explicit new transaction; do not delete unknown stage files or
+            // overwrite an existing backup to recover.
+            let current = if committed { AFTER } else { BEFORE };
+            let next = if committed { BEFORE } else { AFTER };
+            let next_backup = fixture.0.join("retry-backup.gmd");
+            replace_local(&source, &editor::revision(current), next, &next_backup).unwrap();
+            assert_eq!(fs::read(&next_backup).unwrap(), current);
+            assert_eq!(fs::read(&source).unwrap(), next);
+            if point != "after_stage" {
+                assert_eq!(fs::read(&backup).unwrap(), BEFORE);
+            }
+            let residue = fs::read_dir(&fixture.0)
+                .unwrap()
+                .filter_map(Result::ok)
+                .filter(|e| {
+                    e.file_name()
+                        .to_string_lossy()
+                        .starts_with(".goreemark-stage-")
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(residue.len(), if committed { 0 } else { 1 });
+            for e in residue {
+                assert_eq!(fs::read(e.path()).unwrap(), AFTER);
+            }
+            println!("Verified real process termination at {point}; explicit subsequent transaction passed");
         }
     }
 }
