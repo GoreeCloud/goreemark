@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T09:53:30+00:00 |
+| Last edited | 2026-12-13T10:00:35+00:00 |
 
 Cargo.lock pins crates.io registry checksums. Local package manifests inspected:
 - pulldown-cmark 0.13.6 and pulldown-cmark-escape 0.11.0 — MIT; https://github.com/raphlinus/pulldown-cmark
@@ -63,3 +63,18 @@ Direct additions: zip 9.9.0 MIT, https://github.com/zip-rs/zip2, no default feat
 | zeroize | 1.9.2 | Apache-2.0 OR MIT |
 | zeroize_derive | 1.5.0 | Apache-2.0 OR MIT |
 | zip | 9.9.0 | MIT |
+
+## dev.6 media dependency review
+Direct additions: png 0.18.1 and base64 0.22.1, both MIT OR Apache-2.0. PNG is pure Rust decode/encode; no custom codec or base64 algorithm. Registry manifests inspected; OSV querybatch returned no matches for all 51 exact locked registry packages at review time. This is not comprehensive supply-chain or security qualification. No binary redistribution. Newly locked packages (including target/feature-dependent entries):
+
+| Crate | Version | Declared license |
+| --- | --- | --- |
+| adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
+| base64 | 0.22.1 | MIT OR Apache-2.0 |
+| fdeflate | 0.3.7 | MIT OR Apache-2.0 |
+| flate2 | 1.1.11 | MIT OR Apache-2.0 |
+| miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
+| miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
+| png | 0.18.1 | MIT OR Apache-2.0 |
+| simd-adler32 | 0.3.10 | MIT |
+| zlib-rs | 0.6.9 | Zlib |

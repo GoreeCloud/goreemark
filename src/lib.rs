@@ -3,6 +3,7 @@
 use pulldown_cmark::{html, CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
 use std::{fmt, ops::Range};
 pub mod expression;
+pub mod media;
 pub mod metadata;
 pub mod package;
 pub mod structure;
@@ -24,6 +25,7 @@ pub enum Error {
     UnsupportedVersion,
     InvalidControl,
     InvalidMetadata,
+    InvalidMedia(media::MediaError),
     InvalidStructure,
     InvalidEdit,
     InvalidComponent {
@@ -46,6 +48,7 @@ impl fmt::Display for Error {
             Self::OutputLimit => write!(f, "rendered output exceeds byte limit"),
             Self::InvalidUtf8 => write!(f, "source is not UTF-8"),
             Self::UnsupportedVersion => write!(f, "unsupported GoreeMark version"),
+            Self::InvalidMedia(reason) => write!(f, "image: {reason}"),
             Self::InvalidMetadata => write!(f, "invalid GoreeMark metadata"),
             Self::InvalidStructure => write!(f, "invalid parser source structure"),
             Self::InvalidEdit => write!(f, "invalid or stale source edit"),
@@ -80,12 +83,13 @@ pub enum Component {
     BarChart,
     Progress,
     Quiz,
+    Image,
 }
 impl Component {
     fn is_visual(self) -> bool {
         matches!(
             self,
-            Self::DataTable | Self::BarChart | Self::Progress | Self::Quiz
+            Self::DataTable | Self::BarChart | Self::Progress | Self::Quiz | Self::Image
         )
     }
 }
@@ -195,6 +199,7 @@ impl<'a> Document<'a> {
         // Parse once to validate structure and bounded event count; preserve spans.
         let mut active = None;
         let mut program = String::new();
+        let mut image_count = 0;
         for (i, (event, span)) in doc.parser().into_offset_iter().enumerate() {
             if i >= MAX_EVENTS {
                 return Err(Error::EventLimit);
@@ -264,6 +269,12 @@ impl<'a> Document<'a> {
                             }
                             let value = visual::parse(kind, &program)
                                 .map_err(|e| visual_error(source, body_offset + start, e))?;
+                            if kind == Component::Image {
+                                image_count += 1;
+                                if image_count > media::MAX_IMAGE_REFERENCES {
+                                    return Err(Error::InvalidMedia(media::MediaError::Limit));
+                                }
+                            }
                             doc.visuals.push(visual::VisualBlock {
                                 span: body_offset + start..body_offset + span.end,
                                 value,
@@ -293,7 +304,15 @@ impl<'a> Document<'a> {
     /// Emits a standalone, script-free HTML document. All user-controlled URLs
     /// are omitted; raw HTML becomes escaped text. No external asset is loaded.
     pub fn render_html(&self) -> Result<String, Error> {
+        self.render_with_package(None)
+    }
+    pub(crate) fn render_with_package(
+        &self,
+        package: Option<&package::Package>,
+    ) -> Result<String, Error> {
         let mut safe = Vec::new();
+        let mut embedded_bytes = 0usize;
+        let mut cache = std::collections::BTreeMap::new();
         let mut active_component = None;
         let mut calculations = self.calculations.iter();
         let mut visuals = self.visuals.iter();
@@ -308,7 +327,43 @@ impl<'a> Document<'a> {
                     let kind = component(&info, 0)?.ok_or(Error::InvalidComponent { line: 0 })?;
                     if kind.is_visual() {
                         let item = visuals.next().ok_or(Error::InvalidStructure)?;
-                        visual::render(&item.value, &mut safe);
+                        if let (
+                            Some(package),
+                            visual::Visual::Image {
+                                resource,
+                                alt,
+                                caption,
+                            },
+                        ) = (package, &item.value)
+                        {
+                            if !cache.contains_key(resource) {
+                                let raw = package
+                                    .get(&format!("resources/{resource}"))
+                                    .map_err(|_| Error::InvalidMedia(media::MediaError::Missing))?;
+                                let image = media::admit(raw).map_err(Error::InvalidMedia)?;
+                                cache.insert(resource.clone(), image);
+                            }
+                            let markup = cache
+                                .get(resource)
+                                .ok_or(Error::InvalidStructure)?
+                                .markup(alt);
+                            embedded_bytes = embedded_bytes
+                                .checked_add(markup.len())
+                                .ok_or(Error::OutputLimit)?;
+                            if embedded_bytes > media::MAX_EMBEDDED_HTML {
+                                return Err(Error::OutputLimit);
+                            }
+                            safe.push(Event::Html(CowStr::Borrowed("<figure>")));
+                            safe.push(Event::Html(CowStr::from(markup)));
+                            if let Some(caption) = caption {
+                                safe.push(Event::Html(CowStr::Borrowed("<figcaption>")));
+                                safe.push(Event::Text(CowStr::from(caption.clone())));
+                                safe.push(Event::Html(CowStr::Borrowed("</figcaption>")));
+                            }
+                            safe.push(Event::Html(CowStr::Borrowed("</figure>\n")));
+                        } else {
+                            visual::render(&item.value, &mut safe);
+                        }
                         active_component = Some(kind);
                         continue;
                     }
@@ -358,6 +413,9 @@ impl<'a> Document<'a> {
             }
         }
         let mut output = String::from("<!doctype html>\n<html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; base-uri 'none'; form-action 'none'\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>GoreeMark document</title></head><body>\n");
+        if embedded_bytes > 0 {
+            output = output.replace("default-src 'none';", "default-src 'none'; img-src data:;");
+        }
         let mut bounded = BoundedHtml(&mut output);
         html::write_html_fmt(&mut bounded, safe.into_iter()).map_err(|_| Error::OutputLimit)?;
         std::fmt::Write::write_str(&mut bounded, "</body></html>\n")
@@ -379,6 +437,7 @@ fn component(info: &str, line: usize) -> Result<Option<Component>, Error> {
         "gmd:chart bar" => Ok(Some(Component::BarChart)),
         "gmd:progress" => Ok(Some(Component::Progress)),
         "gmd:quiz" => Ok(Some(Component::Quiz)),
+        "gmd:image" => Ok(Some(Component::Image)),
         _ => Err(Error::InvalidComponent { line }),
     }
 }

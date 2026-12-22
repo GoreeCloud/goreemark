@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate, not a stable specification |
-| Internal document revision | rev.5 |
+| Internal document revision | rev.6 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T09:53:30+00:00 |
+| Last edited | 2026-12-13T10:00:35+00:00 |
 
 ## Encoding and selection
 UTF-8, maximum 256 KiB; reject invalid UTF-8 and C0/C1 control characters except TAB, CR and LF. Preserve original bytes, including CRLF, without normalization. A first line exactly equal to `<!-- goreemark:0.1 -->` (LF/CRLF or EOF) opts into profile 0.1; any other first line beginning `<!-- goreemark:` is rejected. Otherwise interpret as CommonMark (no extensions). The marker is not rendered. Source is partitioned into ordered UTF-8 byte spans; a parent-linked semantic event index complements those spans. This is not yet a full typed, editable concrete syntax tree.
@@ -29,6 +29,7 @@ Exact recognized info strings:
 - gmd:chart bar
 - gmd:progress
 - gmd:quiz
+- gmd:image
 
 Callout and details payloads are literal text (not parsed as Markdown or expressions), escaped in a pre element. The calculation and structured presentation components use the restricted grammars below. Details renders native HTML details/summary, with fixed title. All other gmd: info strings in the active profile are rejected, not interpreted. Other fences retain ordinary Markdown semantics. Span offsets use UTF-8 bytes in the original source. Unknown future versions fail closed; preserving unsupported components for visual editing is future work.
 
@@ -67,18 +68,24 @@ Exact fenced info strings activate only in the GoreeMark 0.1 profile. Parser-nor
 
 Unsigned numeric fields consist solely of ASCII digits and have maximum 1,000,000,000; quiz index is further bounded by choice count. Unknown/duplicate/malformed fields, invalid ranges and excess limits reject the entire document with opening-fence line and reason category. No partial render. Typed VisualBlock values and source spans are accessible through the library; inspect reports kinds/spans only. All author text uses escaped text events; markup is fixed and attributes are numeric only. Guarded edits revalidate schemas. Native browser elements require no scripts/styles or external assets; actual rendering depends on the user agent. No claim of full accessibility or browser interoperability. See examples/learning-dashboard.gmd.
 
+## Package-local static images (experimental dev.6)
+
+The opt-in fenced component gmd:image has exactly resource: NAME.png, alt: nonempty text, and optional caption: text, in that order, one per line. NAME must satisfy GMDX flat lowercase resource-name rules; no paths, URLs, query strings or alternate extensions. Text field limits remain 256 bytes. Maximum eight image references per document (also counted toward 32 visual blocks). Standalone render emits a figure with escaped visible alternative text and optional caption, and never accesses a file or URL. Ordinary Markdown images remain inert, even inside packages.
+
+Only Package::render_html / package-render resolves resources/NAME.png from an already verified GMDX package. Missing or inadmissible referenced images reject the entire render, before stdout. Pack and package-verify check archive integrity and source grammar, not media admission; unused resources remain opaque. The restricted PNG profile admits only signature, first IHDR (13 bytes), one or more IDAT chunks, final empty IEND with no trailing bytes; at most 128 chunks. Noninterlaced 8-bit RGB/RGBA only, positive dimensions at most 512 each, at most 262,144 pixels and 1 MiB decoded pixel buffer. No ancillary chunks, metadata, animation, SVG, JPEG or other formats. PNG library checks decode and CRC; decoder allocation allowance 4 MiB is not a process memory guarantee. Decode then re-encode pixels to a fresh metadata-free PNG with bounded 512 KiB encoder output. Original packaged bytes remain intact. Reference count is bounded and normalized images cached per resource for a render. Fixed img markup uses generated base64 PNG data, numeric dimensions and separately escaped alt attributes. Caption is escaped text. At most 2 MiB combined img markup including repeated references; existing 4 MiB complete HTML cap retained. No arbitrary author data URLs, external resources, scripts or general media decoder qualification.
+
 ## Rendering contract
-Standalone inert HTML; raw HTML escaped; links rendered as label only, images as alt text; no href/src from document input, no network calls, forms, scripts, or plugin execution. CSP default-src none, base-uri none, form-action none; fixed title and charset. Task checkboxes disabled. Native details, meter and progress elements may be emitted by the fixed component renderer. No full browser security certification. Event budget 100,000; output cap 4 MiB. Output size checked before each append; parser peak memory and adversarial performance require further qualification.
+Standalone inert HTML; raw HTML escaped; links rendered as label only, ordinary images as alt text; no author-supplied href/src, no network calls, forms, scripts, or plugin execution. CSP default-src none, base-uri none, form-action none; img-src data: added only when admitted package-local images are emitted; fixed title and charset. Task checkboxes disabled. Native details, meter and progress elements may be emitted by the fixed component renderer. No full browser security certification. Event budget 100,000; output cap 4 MiB. Output size checked before each append; parser peak memory and adversarial performance require further qualification.
 
 ## CLI
 validate, inspect, source, render and structure accept a trusted local regular non-symlink file. No writes by the tool; stdout only; failures return nonzero and no rendered output. No guarantee against concurrent path substitution; do not use hostile directories. Redirect output explicitly to a new file; shell redirection itself may overwrite files. No service, network, account or telemetry.
 
 ## Portable packages
 
-The experimental GMDX v1 profile is a deterministic, restricted ZIP32 stored-only container. See [PACKAGE.md](PACKAGE.md) for the normative candidate layout, integrity and CLI contract. The document inside must be a valid opt-in GoreeMark 0.1 document. Package verification never executes or opens embedded resources. SHA-256 checks establish internal consistency only; authentication, signing and encryption are deferred.
+The experimental GMDX v1 profile is a deterministic, restricted ZIP32 stored-only container. See [PACKAGE.md](PACKAGE.md) for the normative candidate layout, integrity and CLI contract. The document inside must be a valid opt-in GoreeMark 0.1 document. Package verification never executes or decodes embedded resources; package rendering separately admits explicit static PNG references. SHA-256 checks establish internal consistency only; authentication, signing and encryption are deferred.
 
 ## Deferred
-Full typed CST/visual editing, expanded metadata schemas, decimal arithmetic, inline and cross-block expressions, reactive calculations, nested structured components, richer package profiles and embedded-resource rendering, URI capability policy, signatures, conversion, native/web SDKs, integration and conformance corpus. No Stable/Anchor claim.
+Full typed CST/visual editing, expanded metadata schemas, decimal arithmetic, inline and cross-block expressions, reactive calculations, nested structured components, richer package profiles and additional embedded media, URI capability policy, signatures, conversion, native/web SDKs, integration and conformance corpus. No Stable/Anchor claim.
 
 ## CommonMark corpus evidence
 Use tools/check_commonmark.py with the external 0.31.2 spec.json (John MacFarlane and contributors, CC BY-SA 4.0; https://spec.commonmark.org/0.31.2/spec.json). Corpus is not vendored. SHA-256 d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20. The local candidate processed 652 examples: 428 exact HTML, 21 equivalent HTML token streams, 203 policy-sensitive differences, zero unexpected under the harness classification, 652 exact source readbacks. Policy-sensitive examples are not counted as conformance passes; they may contain deliberate inert-rendering differences and other discrepancies. No full CommonMark conformance claim.

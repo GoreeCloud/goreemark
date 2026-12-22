@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.6 |
+| Internal document revision | rev.7 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T09:53:30+00:00 |
+| Last edited | 2026-12-13T10:00:35+00:00 |
 
 
 **Simple to write. Powerful to render.**
@@ -42,3 +42,6 @@ Experimental typed tables, nonnegative integer bar charts with exact numeric fal
 ## Portable document packages (dev.5)
 Experimental stored-only canonical ZIP32 GMDX v1, SHA-256 manifest, bounded resource packaging and fully validated stdout-only entry retrieval. See [package specification](docs/PACKAGE.md).
 No signatures, encryption, automatic resource resolution or general ZIP import. Rust 1.99 baseline; 1.99.1 tested. No release.
+
+## Package-local static images (dev.6)
+Explicit gmd:image with resource, required alt and optional caption; standalone text fallback, package-aware restricted PNG decoding/re-encoding, bounded embedded data image output and no external fetch. See examples/embedded-image.gmd and tools/check_media.py. No general media or SVG/audio/video support, signatures, release or independent accessibility certification.
