@@ -39,6 +39,7 @@ Pane{
    Label{text:controller.dirty?"Unsaved changes":"";Layout.fillWidth:true;wrapMode:Text.Wrap}
   }
   Label{visible:controller.recoveryNotice!=="";text:controller.recoveryNotice;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;color:"#064D58"}
+  Label{visible:controller.openedSource;text:"Source line endings: "+controller.newline;Layout.fillWidth:true;textFormat:Text.PlainText}
   Label{objectName:"status";text:controller.error||controller.status;wrapMode:Text.Wrap;Layout.fillWidth:true;color:controller.error?"#B3261E":"#064D58";textFormat:Text.PlainText}
   GridLayout{
    Layout.fillWidth:true;Layout.fillHeight:true;columns:root.width<720?1:2

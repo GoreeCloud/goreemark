@@ -36,9 +36,7 @@ fn read_limit(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
 fn gui_text(bytes: &[u8]) -> Result<(), String> {
     let s = std::str::from_utf8(bytes).map_err(|_| "invalid UTF-8")?;
     if s.contains(['\r', '\u{2028}', '\u{2029}']) {
-        return Err(
-            "graphical editing currently requires LF source without Unicode line separators".into(),
-        );
+        return Err("editor draft requires LF text without Unicode line separators".into());
     }
     Ok(())
 }
@@ -47,16 +45,41 @@ fn model(bytes: &[u8]) -> Result<Value, String> {
         .map(|p| p.document)
         .map_err(|e| e.to_string())
 }
+// Qt receives LF text; keep original bytes as revision authority.
+fn normalized(original: &[u8]) -> Result<(String, bool), String> {
+    let s = std::str::from_utf8(original).map_err(|_| "invalid UTF-8")?;
+    let crlf = s.contains("\r\n");
+    let lf = s.replace("\r\n", "\n");
+    gui_text(lf.as_bytes())?;
+    if crlf && lf.replace('\n', "\r\n") != s {
+        return Err("mixed line endings cannot be edited without normalization".into());
+    }
+    Ok((lf, crlf))
+}
+fn prepare_gui(original: &[u8], expected: &str, candidate: &[u8]) -> Result<String, String> {
+    let (_, crlf) = normalized(original)?;
+    gui_text(candidate)?;
+    let text = std::str::from_utf8(candidate).map_err(|_| "invalid UTF-8")?;
+    let encoded = if crlf {
+        text.replace('\n', "\r\n")
+    } else {
+        text.to_owned()
+    };
+    if encoded.len() > MAX_SOURCE {
+        return Err("encoded draft exceeds byte limit".into());
+    }
+    editor::prepare(original, expected, encoded.as_bytes()).map_err(|e| e.to_string())
+}
 pub fn open(bytes: &[u8]) -> Result<Value, String> {
-    gui_text(bytes)?;
+    let (text, crlf) = normalized(bytes)?;
     let revision = editor::revision(bytes);
-    let text = editor::prepare(bytes, &revision, bytes).map_err(|e| e.to_string())?;
-    Ok(json!({"version":1,"source":text,"revision":revision,"document":model(bytes)?}))
+    editor::prepare(bytes, &revision, bytes).map_err(|e| e.to_string())?;
+    Ok(
+        json!({"version":1,"source":text,"revision":revision,"newline":if crlf{"CRLF"}else{"LF"},"document":model(bytes)?}),
+    )
 }
 pub fn validate(original: &[u8], expected: &str, candidate: &[u8]) -> Result<Value, String> {
-    gui_text(original)?;
-    gui_text(candidate)?;
-    let text = editor::prepare(original, expected, candidate).map_err(|e| e.to_string())?;
+    let text = prepare_gui(original, expected, candidate)?;
     Ok(json!({"version":1,"document":model(text.as_bytes())?}))
 }
 struct Staged(Option<std::path::PathBuf>);
@@ -78,8 +101,8 @@ pub fn save_as(
     if !dest.is_absolute() || dest.extension().and_then(|x| x.to_str()) != Some("gmd") {
         return Err("choose an absolute new .gmd destination".into());
     }
-    validate(&read(original)?, expected, candidate)?;
-    publish(dest, candidate, MAX_SOURCE, || {
+    let encoded = prepare_gui(&read(original)?, expected, candidate)?;
+    publish(dest, encoded.as_bytes(), MAX_SOURCE, || {
         if editor::revision(&read(original)?) != expected {
             return Err("source revision conflict".into());
         }
@@ -182,11 +205,45 @@ pub fn checkpoint(revision: &str, draft: &[u8], dest: &Path) -> Result<(), Strin
 }
 pub fn recover(path: &Path) -> Result<Value, String> {
     let bytes = read_limit(path, MAX_RECOVERY)?;
-    let value: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid recovery record")?;
+    decode_recovery(&bytes)
+}
+fn decode_recovery(bytes: &[u8]) -> Result<Value, String> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "invalid recovery record")?;
     let revision = value["revision"].as_str().ok_or("missing revision")?;
     let draft = value["draft"].as_str().ok_or("missing draft")?;
-    if recovery_bytes(revision, draft.as_bytes())? != bytes {
+    if zeroize::Zeroizing::new(recovery_bytes(revision, draft.as_bytes())?).as_slice() != bytes {
         return Err("recovery integrity or canonical framing mismatch".into());
     }
     Ok(json!({"version":1,"revision":revision,"source":draft}))
+}
+
+/// Encrypt the existing canonical recovery record directly with standard age.
+/// Only the ciphertext is staged or published. The record is not a GMDX.
+pub fn checkpoint_encrypted(
+    revision: &str,
+    draft: &[u8],
+    dest: &Path,
+    recipients: &[&str],
+) -> Result<(), String> {
+    if !dest.is_absolute()
+        || !dest
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with(".gmdrecover.age"))
+    {
+        return Err("choose a new absolute .gmdrecover.age path".into());
+    }
+    let record = zeroize::Zeroizing::new(recovery_bytes(revision, draft)?);
+    let envelope = crate::confidential::encrypt_payload(&record, recipients, MAX_RECOVERY)
+        .map_err(|e| e.to_string())?;
+    publish(dest, &envelope, MAX_RECOVERY + 64 * 1024, || Ok(()))
+}
+pub fn recover_encrypted(
+    path: &Path,
+    identity: &crate::confidential::Identity,
+) -> Result<Value, String> {
+    let envelope = read_limit(path, MAX_RECOVERY + 64 * 1024)?;
+    let record = crate::confidential::decrypt_payload(&envelope, identity, MAX_RECOVERY)
+        .map_err(|e| e.to_string())?;
+    decode_recovery(&record)
 }

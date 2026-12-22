@@ -27,3 +27,6 @@ Pinned age 0.13.0 MIT OR Apache-2.0 (legacy compatibility feature, default featu
 
 ## Native viewer fidelity and encrypted opening (dev.13)
 Typed inline runs support bold, italic, strike-through and inline code, with escaped fixed native markup. Explicit encrypted and signed-encrypted native opening reuse bounded age and SSHSIG admission; no plaintext file created by the viewer, no unsigned fallback in authenticated mode. See docs/VIEWER.md. Full editor, broader fidelity, platform key lifecycle, MIPS and release qualification remain open.
+
+## dev.17 confidential recovery and newline preservation
+Explicit age-encrypted recovery CLI, ciphertext-only publication and exact recovery validation; uniform LF/CRLF native source editing with original-byte revision and original newline convention preserved. See EDITOR.md. No graphical encrypted recovery, automatic journal, in-place saving or Candidate adoption.
