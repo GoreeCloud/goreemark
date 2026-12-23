@@ -1,0 +1,53 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
+// What a program shows before a document is open.
+Pane{
+ id:root
+ required property var launcher
+ required property string heading
+ required property string explanation
+ required property var filters
+ property bool dark:Application.styleHints.colorScheme===Qt.Dark
+ readonly property color canvas:dark?"#161818":"#F7F7F7"
+ readonly property color ink:dark?"#ECEEEE":"#202020"
+ readonly property color soft:dark?"#A9B1B2":"#525252"
+ readonly property color accent:dark?"#7FD3DE":"#00697A"
+ readonly property color problem:dark?"#FFB4AB":"#B3261E"
+ padding:24
+ background:Rectangle{color:root.canvas}
+ function choose(){if(!launcher.busy)picker.open()}
+ Shortcut{sequences:[StandardKey.Open];onActivated:root.choose()}
+ FileDialog{id:picker;objectName:"startPicker";title:"Open a document";fileMode:FileDialog.OpenFile;nameFilters:root.filters;onAccepted:root.launcher.open(selectedFile)}
+ ScrollView{
+  id:scroll
+  anchors.fill:parent;contentWidth:availableWidth;clip:true
+  ColumnLayout{
+   width:scroll.availableWidth;spacing:0
+   Item{Layout.preferredHeight:Math.max(0,(scroll.availableHeight-content.implicitHeight)*.42)}
+   ColumnLayout{
+    id:content;spacing:16
+    Layout.fillWidth:true;Layout.maximumWidth:440;Layout.alignment:Qt.AlignHCenter
+    Image{objectName:"startIcon";source:"qrc:/goreemark/com.goreecloud.goreemark.svg";sourceSize:Qt.size(96,96);Layout.preferredWidth:96;Layout.preferredHeight:96;Accessible.ignored:true}
+    Label{objectName:"startHeading";text:root.heading;font.pixelSize:28;font.weight:Font.DemiBold;color:root.ink;wrapMode:Text.Wrap;Layout.fillWidth:true;Accessible.role:Accessible.Heading;Accessible.name:text}
+    Label{objectName:"startExplanation";text:root.explanation;font.pixelSize:16;color:root.soft;wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Button{
+     id:openButton;objectName:"startOpen";focus:true
+     text:root.launcher.busy?"Opening…":"Open a document…"
+     enabled:!root.launcher.busy;font.pixelSize:16
+     leftPadding:20;rightPadding:20;implicitHeight:48;Layout.topMargin:4;Layout.maximumWidth:content.width
+     contentItem:Label{text:openButton.text;font:openButton.font;color:root.canvas;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
+     background:Rectangle{
+      color:openButton.down?Qt.darker(root.accent,1.15):root.accent;radius:6;opacity:openButton.enabled?1:.6
+      Rectangle{visible:openButton.visualFocus;anchors.fill:parent;anchors.margins:-4;color:"transparent";radius:10;border.width:2;border.color:root.accent}
+     }
+     onClicked:root.choose()
+     Keys.onReturnPressed:root.choose()
+     Keys.onEnterPressed:root.choose()
+    }
+    Label{objectName:"startProblem";visible:text!=="";text:root.launcher.problem;color:root.problem;font.pixelSize:16;wrapMode:Text.Wrap;textFormat:Text.PlainText;Layout.fillWidth:true;Accessible.role:Accessible.AlertMessage;Accessible.name:text}
+   }
+  }
+ }
+}

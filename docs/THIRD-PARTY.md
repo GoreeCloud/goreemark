@@ -2,15 +2,17 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.6 |
+| Internal document revision | rev.7 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-13T10:34:59+00:00 |
+| Last edited | 2026-12-23T20:14:50+00:00 |
 
 Cargo.lock pins crates.io registry checksums. Local package manifests inspected:
 - pulldown-cmark 0.13.6 and pulldown-cmark-escape 0.11.0 — MIT; https://github.com/raphlinus/pulldown-cmark
 - bitflags 2.13.2 — MIT OR Apache-2.0; https://github.com/bitflags/bitflags
 - memchr 2.8.4 — Unlicense OR MIT; https://github.com/BurntSushi/memchr
 - unicase 2.10.0 — MIT OR Apache-2.0; https://github.com/seanmonstar/unicase
+
+Since dev.42 the Linux programs also link the Qt SVG module of the same Qt 6.12.0 SDK, to draw the icon. Qt SVG is available under LGPL-3.0, GPL-2.0, GPL-3.0 or a commercial license; nothing from Qt is redistributed here.
 
 Only parser HTML feature enabled; no vendored code, no binary distribution. Retain complete upstream notices and license texts in any distributed artifact as applicable. Registry checksum and manifest inspection are not independent upstream source review or vulnerability clearance. Current advisory scan, upstream issue review, full CommonMark/GFM fixture qualification and distribution notice verification remain required before release. No production installation.
 

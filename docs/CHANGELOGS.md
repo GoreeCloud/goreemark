@@ -3,11 +3,18 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T18:40:39+00:00 |
+| Last edited | 2026-12-23T20:14:50+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
+
+## 0.1.0-dev.42 — 2026-12-23
+- Added: GoreeMark's approved icon, Living Page, on the windows of the Linux viewer and editor. See [HOST.md](HOST.md#icon-and-start-screen-dev42).
+- Added: application menu entries for both programs, and a start screen where a person chooses a document.
+- Added: both programs open a document given alone, with the engine installed beside them.
+- Added: a CMake install step for the programs, the engine, the menu entries and the icon. It needs a named engine file.
+- Compatibility: every earlier command line still works. The programs now need the Qt SVG module. No file type is registered.
 
 ## 0.1.0-dev.41 — 2026-12-23
 - Fixed: the native viewer names notes, tips, warnings and details. Before, their text appeared without saying what it was. See [VIEWER.md](VIEWER.md).

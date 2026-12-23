@@ -153,3 +153,6 @@ Plain Markdown tables now reach the native viewer and other SDK consumers as rea
 
 ## dev.41 labels and dark colors in the native viewer
 Notes, tips, warnings and details say what they are, and documents and forms follow a dark desktop. See docs/VIEWER.md.
+
+## dev.42 icon and start screen
+The Linux viewer and editor show the approved GoreeMark icon and can start from the application menu, with a screen to choose a document. See docs/HOST.md.

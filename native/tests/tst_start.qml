@@ -1,0 +1,106 @@
+import QtQuick
+import QtTest
+import "../qml"
+Item{
+ width:760;height:640
+ Component{id:editorWindow;EditorMain{}}
+ Component{id:startView;StartView{
+  anchors.fill:parent;heading:"GoreeMark Viewer"
+  explanation:"Read .gmd documents and .gmdx packages. They stay on this computer and are never changed."
+  filters:["GoreeMark (*.gmd *.gmdx)"]
+ }}
+ TestCase{
+  id:test;name:"Start";when:windowShown
+  function init(){failOnWarning(/.*/)}
+  function luminance(c){const f=v=>v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b)}
+  function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+  function settled(launcher){tryVerify(()=>!launcher.busy,10000)}
+  function picture(item,name){
+   if(evidenceDirectory==="")return
+   wait(100);verify(grabImage(item).save(evidenceDirectory+"/"+name+".png"))
+  }
+  function test_identity(){
+   compare(setup.windowIconColor(6,64),"#c8321f")
+   compare(setup.windowIconColor(64,30),"#ffffff")
+   compare(setup.desktopEntry(),"com.goreecloud.goreemark.editor")
+  }
+  function test_opens_data(){return [
+   {tag:"viewer document",editor:false,file:"good.gmd"},{tag:"viewer package",editor:false,file:"good.gmdx"},
+   {tag:"capital letters",editor:false,file:"CAPS.GMD"},{tag:"editor document",editor:true,file:"good.gmd"}]}
+  function test_opens(row){
+   const launcher=setup.launcher(row.editor,enginePath)
+   launcher.open(fixtures+row.file);verify(launcher.busy);verify(!launcher.controller)
+   settled(launcher);compare(launcher.problem,"");verify(launcher.controller!==null)
+   verify(launcher.controller.documentModel.blocks.length>0)
+   // One window holds one document.
+   const first=launcher.controller;launcher.open(fixtures+"other.gmd");compare(launcher.controller,first);verify(!launcher.busy)
+   launcher.destroy()
+  }
+  function test_refuses_data(){return [
+   {tag:"damaged",editor:false,file:"bad.gmd",says:"could not be opened"},
+   {tag:"damaged in editor",editor:true,file:"bad.gmd",says:"could not be opened"},
+   {tag:"damaged package",editor:false,file:"bad.gmdx",says:"could not be opened"},
+   {tag:"mixed line endings in editor",editor:true,file:"mixed.gmd",says:"could not be opened"},
+   {tag:"link",editor:false,file:"link.gmd",says:"is a link"},
+   {tag:"missing",editor:false,file:"none.gmd",says:"is not there"},
+   {tag:"folder",editor:false,file:"folder.gmd",says:"is not a file"},
+   {tag:"encrypted",editor:false,file:"locked.gmdx.age",says:"is encrypted"},
+   {tag:"package in editor",editor:true,file:"good.gmdx",says:"cannot be opened here"},
+   {tag:"other format",editor:false,file:"note.md",says:"cannot be opened here"}]}
+  function test_refuses(row){
+   const launcher=setup.launcher(row.editor,enginePath)
+   launcher.open(fixtures+row.file);settled(launcher)
+   verify(launcher.problem.includes(row.says),launcher.problem);verify(launcher.problem.includes(row.file));verify(!launcher.controller)
+   // The person can choose another file, and the old message goes away.
+   launcher.open(fixtures+"good.gmd");settled(launcher)
+   compare(launcher.problem,"");verify(launcher.controller!==null)
+   launcher.destroy()
+  }
+  function test_remote_and_missing_engine(){
+   const launcher=setup.launcher(false,enginePath)
+   for(const url of ["https://example.com/a.gmd","file://server/a.gmd",""]){launcher.open(url);verify(!launcher.busy);verify(!launcher.controller);verify(launcher.problem!=="")}
+   launcher.destroy()
+   const alone=setup.launcher(false,enginePath+"-missing")
+   alone.open(fixtures+"good.gmd");verify(!alone.busy);verify(alone.problem.includes("engine is missing"));alone.destroy()
+  }
+  function test_editorWindow(){
+   const launcher=setup.launcher(true,enginePath)
+   const window=editorWindow.createObject(null,{launcher:launcher});verify(window)
+   tryVerify(()=>findChild(window.contentItem,"startOpen")!==null)
+   compare(window.title,"GoreeMark Editor")
+   tryCompare(findChild(window.contentItem,"startIcon"),"status",Image.Ready)
+   launcher.open(fixtures+"bad.gmd");settled(launcher)
+   verify(findChild(window.contentItem,"startProblem").visible);picture(window.contentItem,"editor-problem")
+   launcher.open(fixtures+"good.gmd")
+   tryVerify(()=>findChild(window.contentItem,"source")!==null,10000)
+   verify(findChild(window.contentItem,"source").text.includes("# Start"))
+   tryVerify(()=>launcher.controller.valid);compare(findChild(window.contentItem,"startOpen"),null)
+   // The unsaved-changes question still protects a document opened this way.
+   findChild(window.contentItem,"source").text+="\nMore\n";tryVerify(()=>launcher.controller.dirty)
+   window.close();verify(window.visible);tryVerify(()=>launcher.controller.valid)
+   window.discardApproved=true;window.close();verify(!window.visible)
+   window.destroy();wait(0);launcher.destroy()
+  }
+  function test_closesBeforeOpening(){
+   const launcher=setup.launcher(true,enginePath)
+   const window=editorWindow.createObject(null,{launcher:launcher});window.close();verify(!window.visible);window.destroy();wait(0);launcher.destroy()
+  }
+  function test_look_data(){return [
+   {tag:"light",dark:false,width:760,height:640},{tag:"dark",dark:true,width:760,height:640},
+   {tag:"light-narrow",dark:false,width:320,height:360},{tag:"dark-narrow",dark:true,width:320,height:360}]}
+  function test_look(row){
+   const launcher=setup.launcher(false,enginePath)
+   const host=Qt.createQmlObject("import QtQuick;Item{width:"+row.width+";height:"+row.height+"}",test.parent)
+   const view=startView.createObject(host,{launcher:launcher,dark:row.dark});verify(view)
+   for(const color of [view.ink,view.soft,view.problem,view.accent])verify(contrast(color,view.canvas)>=4.5)
+   const button=findChild(view,"startOpen");verify(button.height>=44);verify(button.Accessible.name!==""||button.text!=="")
+   launcher.open(fixtures+"bad.gmd");settled(launcher)
+   for(const name of ["startIcon","startHeading","startExplanation","startOpen","startProblem"]){
+    const item=findChild(view,name),left=item.mapToItem(view,0,0).x
+    verify(left>=0&&left+item.width<=view.width+.5,name)
+   }
+   picture(host,"start-"+row.tag)
+   view.destroy();host.destroy();wait(0);launcher.destroy()
+  }
+ }
+}
