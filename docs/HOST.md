@@ -54,6 +54,7 @@ goreemark-editor [DOCUMENT]
 ```
 
 - The engine must be the file named `goreemark` in the same directory as the program. PATH is never searched. A missing engine is reported on the start screen.
+- The editor also starts a new document here. See [EDITOR.md](EDITOR.md#new-documents-dev43).
 - The viewer opens `.gmd` and `.gmdx`, without checking who made them. The editor opens `.gmd`. Encrypted and signed files still need the explicit commands in [VIEWER.md](VIEWER.md).
 - A link, folder, remote address, other file type or refused document gives a message with the file name. Another file can then be chosen.
 - One window holds one document. To open another, start the program again.

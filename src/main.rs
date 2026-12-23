@@ -571,6 +571,8 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     use goreemark::{editor_io, viewer::MAX_MODEL};
     let op = args[0].to_str().ok_or("invalid editor operation")?;
     let expected = match op {
+        "editor-new" | "editor-new-preview" => 1,
+        "editor-new-save" => 2,
         "editor-open" | "editor-read-save-receipt" => 2,
         "editor-replace-local-with-receipt" => 5,
         "editor-recover-stage-copy" => 6,
@@ -604,8 +606,26 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
     if args.len() != expected {
         return Err("invalid editor arguments".into());
     }
-    let path = Path::new(&args[1]);
-    let reply = if op == "editor-catalog-create-encrypted" {
+    // The two commands for an unsaved new document have no path.
+    let path = args.get(1).map_or(Path::new(""), Path::new);
+    let reply = if op == "editor-new" {
+        editor_io::new_document()?
+    } else if op == "editor-new-preview" || op == "editor-new-save" {
+        let mut candidate = Vec::new();
+        io::stdin()
+            .lock()
+            .take((MAX_SOURCE + 1) as u64)
+            .read_to_end(&mut candidate)
+            .map_err(|_| "cannot read draft")?;
+        if candidate.len() > MAX_SOURCE {
+            return Err("draft exceeds limit".into());
+        }
+        if op == "editor-new-preview" {
+            editor_io::validate_new(&candidate)?
+        } else {
+            editor_io::save_new(&candidate, path)?
+        }
+    } else if op == "editor-catalog-create-encrypted" {
         editor_io::create_encrypted_catalog(
             path,
             &args[4..].iter().map(Path::new).collect::<Vec<_>>(),
@@ -811,7 +831,10 @@ fn run() -> Result<(), String> {
     if args.first().and_then(|s| s.to_str()).is_some_and(|s| {
         matches!(
             s,
-            "editor-open"
+            "editor-new"
+                | "editor-new-preview"
+                | "editor-new-save"
+                | "editor-open"
                 | "editor-preview"
                 | "editor-identity-copy"
                 | "editor-save-as"

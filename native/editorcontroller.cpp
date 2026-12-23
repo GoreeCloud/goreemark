@@ -49,6 +49,11 @@ void EditorController::start(const QString &binary,const QString &document){
  if(!e.isAbsolute()||!e.isFile()||!e.isExecutable()||!d.isAbsolute()||!d.isFile()||d.isSymLink()){failure="Choose trusted absolute engine and document paths.";emit changed();return;}
  engine=binary;path=document;launch("editor-open");
 }
+void EditorController::startNew(const QString &binary){
+ QFileInfo e(binary);
+ if(!e.isAbsolute()||!e.isFile()||!e.isExecutable()){failure="Choose a trusted absolute engine path.";emit changed();return;}
+ engine=binary;fresh=true;launch("editor-open");
+}
 void EditorController::update(const QString &text){
  if(!loaded||text==draft)return;
  draft=text;recoveryMessage.clear();validated=false;failure.clear();message=saveFence?"Draft changed; replacement unresolved. Preserve a recovery copy.":"Draft changed; validating…";model.clear();emit changed();if(!saveFence)debounce.start();
@@ -56,6 +61,8 @@ void EditorController::update(const QString &text){
 void EditorController::saveAs(const QString &destination){
  if(!valid())return;
  if(!QFileInfo(destination).isAbsolute()||!destination.endsWith(".gmd")){failure="Choose a new absolute .gmd destination.";emit changed();return;}
+ // The engine never replaces a file either. Saying it here keeps the draft ready for another name.
+ if(const QFileInfo there(destination);fresh&&(there.exists()||there.isSymLink())){failure="“"+there.fileName()+"” already exists. Choose another name. Nothing was changed.";emit changed();return;}
  pendingCopyPath=destination;
  if(automaticEnabled())stopAutomatic("Automatic recovery stopped for document change. Existing copies retained.");
  debounce.stop();launch("editor-save-as",destination);
@@ -382,6 +389,8 @@ void EditorController::automaticTick(){
 }
 void EditorController::launch(const QString &op,const QString &destination,const QStringList &extra){
  if(running)return;
+ // These need the original file, and a new document has none before its first save.
+ if(fresh&&(replacement(op)||identityCopy(op)||op.startsWith("editor-revision-snapshot"))){failure="Save the document first.";emit changed();return;}
  if(op!="editor-open"&&!op.startsWith("editor-recover")&&!auxiliaryRead(op)&&(draft.toUtf8().size()>256*1024||QString::fromUtf8(draft.toUtf8())!=draft)){
   validated=false;failure="Draft exceeds byte limit or is not valid Unicode.";emit changed();return;
  }
@@ -389,6 +398,7 @@ void EditorController::launch(const QString &op,const QString &destination,const
  QStringList args;
  if(op.startsWith("editor-checkpoint"))args={op,revision,destination};
  else if(op.startsWith("editor-recover")||auxiliaryRead(op))args={op,destination};
+ else if(fresh)args=op=="editor-open"?QStringList{"editor-new"}:op=="editor-save-as"?QStringList{"editor-new-save",destination}:QStringList{"editor-new-preview"};
  else {args={op,path};if(op!="editor-open")args<<revision;if(op=="editor-save-as"||replacement(op)||op.startsWith("editor-revision-snapshot"))args<<destination;}
  args.append(extra);
  QProcessEnvironment env;env.insert("LANG","C.UTF-8");process.setProcessEnvironment(env);
@@ -513,7 +523,7 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
  if(code!=0||exit!=QProcess::NormalExit||response.size()>6*1024*1024||err.error!=QJsonParseError::NoError||!doc.isObject()||obj.value("version").toInt()!=1){
   if(operation=="editor-open"||operation=="editor-preview"||operation=="editor-save-as"){validated=false;model.clear();}
   if(automatic){stopAutomatic("Automatic recovery stopped: copy not confirmed. Inspect the selected directory.");if(draft!=verified)debounce.start();}
-  failure=(operation=="editor-save-as"||operation.startsWith("editor-revision-snapshot")||operation.startsWith("editor-checkpoint"))?"Copy not confirmed. Original preserved; inspect destination before retry.":operation.startsWith("editor-recover")?"Recovery rejected. Current draft preserved.":"Draft rejected or original revision changed.";message.clear();emit changed();return;
+  failure=(operation=="editor-save-as"||operation.startsWith("editor-revision-snapshot")||operation.startsWith("editor-checkpoint"))?(fresh?"Not saved. Your text is still here; look at the destination before you try again.":"Copy not confirmed. Original preserved; inspect destination before retry."):operation.startsWith("editor-recover")?"Recovery rejected. Current draft preserved.":"Draft rejected or original revision changed.";message.clear();emit changed();return;
  }
  if(operation.startsWith("editor-checkpoint")){
   if(!obj.value("saved").toBool()){if(automatic)stopAutomatic("Automatic recovery stopped: copy not confirmed.");failure="Recovery copy not confirmed; inspect destination.";emit changed();return;}
@@ -549,7 +559,7 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
    validated=false;failure="Copy not confirmed. Original binding retained; inspect destination before retry.";emit changed();return;
   }
   path=copyDestination;revision=next;initial=pending;saved=pending;verified=pending;validated=true;
-  recoveryMessage.clear();message="New copy saved and verified. Editing the new copy; original preserved.";emit changed();return;
+  recoveryMessage.clear();message=fresh?"Document saved and verified.":"New copy saved and verified. Editing the new copy; original preserved.";fresh=false;emit changed();return;
  }
  if(!obj.value("document").isObject()){failure="Invalid preview response.";validated=false;emit changed();return;}
  if(operation=="editor-open"){
@@ -559,7 +569,7 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   docId=obj.value("document_id").toString();
   initial=obj.value("source").toString();draft=initial;saved=initial;revision=obj.value("revision").toString();loaded=true;
  }
- model=obj.value("document").toObject().toVariantMap();verified=draft;validated=true;message="Valid draft · save a new copy";
+ model=obj.value("document").toObject().toVariantMap();verified=draft;validated=true;message=fresh?"Valid draft · not saved yet":"Valid draft · save a new copy";
  if(operation=="editor-open")emit opened();
  emit changed();
 }

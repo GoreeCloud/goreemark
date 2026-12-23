@@ -93,6 +93,13 @@ def main():
         totals = [line for line in text.splitlines() if line.startswith("Totals:")]
         assert r.returncode == 0 and len(totals) == 1 and " 0 failed, 0 skipped" in totals[0], text
         print("start screen", totals[0])
+        # The new document of the test, read back here. Its first save never replaced anything.
+        saved = b"<!-- goreemark:0.1 -->\n# milk\n\nBread\n"
+        assert (docs / "created.gmd").read_bytes() == saved and (docs / "created-copy.gmd").read_bytes() == saved + b"Eggs\n"
+        assert (docs / "created.gmd").stat().st_mode & 0o077 == 0
+        for name in ("created.gmd", "created-copy.gmd"):
+            (docs / name).unlink()
+        assert {f: f.read_bytes() for f in docs.iterdir() if f.is_file()} == before
 
         prefix = p / "installed"
         out("cmake", "--install", build, "--prefix", prefix)

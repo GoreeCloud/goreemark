@@ -26,7 +26,7 @@ ApplicationWindow{
  Component{id:editing;EditorView{controller:window.controller}}
  Component{id:start;StartView{
   launcher:window.launcher;heading:"GoreeMark Editor"
-  explanation:"Edit .gmd documents. Saving makes a new copy unless you choose to replace the original."
+  explanation:"Write and edit .gmd documents. Saving makes a new copy unless you choose to replace the original."
   filters:["GoreeMark (*.gmd)"]
   dark:false // The editor has light colors only.
  }}

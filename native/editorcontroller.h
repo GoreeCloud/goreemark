@@ -19,6 +19,7 @@ class EditorController final:public QObject{
  Q_PROPERTY(bool valid READ valid NOTIFY changed)
  Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
  Q_PROPERTY(bool replacementUncertain READ replacementUncertain NOTIFY changed)
+ Q_PROPERTY(bool unsavedNew READ unsavedNew NOTIFY changed)
  Q_PROPERTY(QString documentPath READ documentPath NOTIFY changed)
  Q_PROPERTY(QString currentRevision READ currentRevision NOTIFY changed)
  Q_PROPERTY(QString status READ status NOTIFY changed)
@@ -42,6 +43,7 @@ public:
  explicit EditorController(QObject *parent=nullptr);
  ~EditorController() override;
  void start(const QString &engine,const QString &path);
+ void startNew(const QString &engine);
  QString source()const{return initial;}
  QString newline()const{return lineEnding;}
  QVariantMap documentModel()const{return model;}
@@ -54,6 +56,7 @@ public:
  bool valid()const{return loaded&&!running&&!saveFence&&validated&&draft==verified;}
  bool dirty()const{return loaded&&(saveFence||draft!=saved);}
  bool replacementUncertain()const{return saveFence;}
+ bool unsavedNew()const{return fresh;} // Only in this window; there is no file yet.
  QString documentPath()const{return path;}
  QString currentRevision()const{return revision;}
  QString status()const{return message;}
@@ -147,6 +150,6 @@ private:
  QVariantMap txnIntent,txnInspection;
  QString txnPath,txnMessage;
  bool discardTxnResult=false;
- bool saveFence=false;
+ bool saveFence=false,fresh=false;
  bool loaded=false,running=false,validated=false,timedOut=false;
 };

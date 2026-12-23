@@ -329,3 +329,23 @@ goreemark editor-identity-copy ABSOLUTE_FILE EXPECTED_SHA256 NEW_ABSOLUTE_GMD as
 **Verify signed history…** in the history panel takes 1 to 32 revisions, oldest first, each with its signature and a public key the user trusts. The key stays selected for the next revision; everything is cleared when the panel closes. Changing the list withdraws an earlier result. The editor rechecks the record count, order, links, document identity and signer format in the engine's reply, and a failed or mismatched reply shows nothing as verified. The limits in docs/AUTHENTICATION.md apply: signing time and omitted or newer revisions are not checked.
 
 tools/check_native_editor.py covers both with LF and CRLF sources, an existing destination, unsaved changes, wrong order, a gap, a wrong key, repeated records and an engine reply that covers too few records. File selections are supplied programmatically; real file choosers and assistive technology remain untested.
+
+## New documents (dev.43)
+
+The start screen of the editor has a New document button (or Ctrl+N). The document starts with the profile line and the title “Untitled”, which is selected so that typing replaces it. It exists only in the window: no file is made before the first save, and closing an untouched new document asks nothing. After a change, closing asks first, like any other draft.
+
+Save asks where the document goes. It never replaces a file. When the name is taken, the editor says so and keeps the draft ready for another name. After the first save the document behaves like any opened one: later edits are checked against the saved file, and Save copy makes another new file.
+
+Until the first save, document IDs, revision snapshots and replacing the original are off, because they need an original file. Recovery copies work, also encrypted and automatic ones. A recovery copy of an unsaved new document can be restored in any other new document.
+
+```sh
+goreemark editor-new
+goreemark editor-new-preview < draft.gmd
+goreemark editor-new-save /absolute/new.gmd < draft.gmd
+```
+
+- `editor-new`: the starting text and its SHA-256 revision, in the same form as `editor-open`. Reads and writes no file.
+- `editor-new-preview`: checks a draft against the starting text, with the rules of `editor-preview`. The profile line cannot change and a metadata header cannot be added.
+- `editor-new-save`: the exclusive, synced and re-read publication of `editor-save-as`, with the same file rights (0600) and limits. `previous_revision` in the reply is the revision of the starting text.
+
+Tests: `tools/check_editor.py` for the commands, including refused drafts, taken names, links and two saves at once; `tools/check_native_start.py` for the button, keyboard, closing question, refused names and later edits. A real desktop, file chooser and screen reader are not tested.
