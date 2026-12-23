@@ -2,11 +2,14 @@ import QtQuick
 import QtQuick.Controls
 ApplicationWindow{
  id:window
- required property var controller
+ // Set by the application menu start. Without it, the controller is given directly.
+ property var launcher:null
+ property var controller:launcher?launcher.controller:null
  property bool discardApproved:false
  width:1100;height:780;minimumWidth:320;minimumHeight:420;visible:true
- title:controller.dirty?"GoreeMark Editor · Unsaved changes":"GoreeMark Editor"
+ title:controller&&controller.dirty?"GoreeMark Editor · Unsaved changes":"GoreeMark Editor"
  onClosing:function(event){
+  if(!controller)return
   if(controller.busy){event.accepted=false;return}
   if(controller.dirty&&!discardApproved){event.accepted=false;closePrompt.open()}
  }
@@ -19,5 +22,12 @@ ApplicationWindow{
    Button{objectName:"discardDraft";text:"Discard and close";DialogButtonBox.buttonRole:DialogButtonBox.DestructiveRole;onClicked:{window.discardApproved=true;closePrompt.close();window.close()}}
   }
  }
- EditorView{anchors.fill:parent;controller:window.controller}
+ Loader{anchors.fill:parent;sourceComponent:window.controller?editing:start}
+ Component{id:editing;EditorView{controller:window.controller}}
+ Component{id:start;StartView{
+  launcher:window.launcher;heading:"GoreeMark Editor"
+  explanation:"Edit .gmd documents. Saving makes a new copy unless you choose to replace the original."
+  filters:["GoreeMark (*.gmd)"]
+  dark:false // The editor has light colors only.
+ }}
 }

@@ -9,6 +9,8 @@ cmake --build /absolute/private/build
 /absolute/private/build/goreemark-editor /absolute/engine /absolute/document.gmd
 ```
 
+Since dev.42 the editor also starts from the application menu with a start screen. See [HOST.md](HOST.md#icon-and-start-screen-dev42).
+
 Use a trusted absolute engine and source path. Only valid opted-in plain GoreeMark source with uniform LF or CRLF endings is admitted. Mixed endings, bare CR and U+2028/U+2029 are rejected to avoid silent normalization. No package, encrypted document, Markdown or metadata header editing. The editor displays exact admitted source in a native TextArea, supports undo/redo and validates edits after a 250 ms debounce through a dedicated one-shot Rust process with a five-second deadline, reduced environment and no shell. The preview reuses the typed native DocumentView with forms disabled (static preview); invalid and stale drafts are cleared from preview. The native UI is responsive in two columns or stacked; full AT, keyboard/focus, dark mode, zoom and compact device qualification remain open. There is no automatic recovery journal, autosave, persistent undo, file-open chooser or rich visual editing yet. Save only explicit new copies.
 
 ## Linux editor CLI

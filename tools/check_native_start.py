@@ -1,0 +1,128 @@
+"""Icon, start screen and application menu entries of the Linux programs.
+
+Usage: python3 tools/check_native_start.py ENGINE NATIVE_BUILD_DIRECTORY
+The build must be configured with -DGOREEMARK_ENGINE=ENGINE. Installs into a private
+temporary directory only and starts the installed programs there. Requires xvfb-run,
+xwininfo, xprop and desktop-file-validate. Set GMD_EVIDENCE to keep pictures for review.
+"""
+import configparser, hashlib, os, pathlib, re, subprocess, sys, tempfile, time
+from check_media import fixture
+
+# The official icon, byte for byte. Changing it needs the founder's approval in brand-assets.
+ICON = "9f2ad6796c3697a2954b649312a3408563a9272226ea260f5cbcf006c888ebe4"
+PROGRAMS = {"viewer": ("goreemark-form-host", "GoreeMark Viewer"), "editor": ("goreemark-editor", "GoreeMark Editor")}
+repo = pathlib.Path(__file__).resolve().parent.parent
+
+
+def out(*args, **kw):
+    return subprocess.run([str(a) for a in args], capture_output=True, check=True, timeout=60, **kw).stdout
+
+
+def window(title):
+    for line in out("xwininfo", "-root", "-tree").decode(errors="replace").splitlines():
+        # Qt also makes a small window with the same title but without a class.
+        found = re.match(rf'\s*(0x[0-9a-f]+) "{re.escape(title)}": \("', line)
+        if found:
+            return found[1]
+
+
+def children(pid):
+    return [pathlib.Path(os.readlink(f"/proc/{c}/exe")) for c in pathlib.Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
+
+
+def started(program, title, *args, engine=None):
+    """Start an installed program, wait for its window and return the window's properties."""
+    p = subprocess.Popen([str(program), *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        for _ in range(150):
+            assert p.poll() is None, p.communicate()
+            found = window(title)
+            if found and (engine is None or engine in children(p.pid)):
+                break
+            time.sleep(.1)
+        else:
+            raise AssertionError(f"{program.name}: no window or engine")
+        time.sleep(1)
+        assert p.poll() is None, p.communicate()
+        return out("xprop", "-id", found, "WM_CLASS", "_NET_WM_ICON", "_KDE_NET_WM_DESKTOP_FILE").decode(errors="replace")
+    finally:
+        p.terminate()
+        messages = p.communicate(timeout=10)[1].decode(errors="replace")
+        assert not re.search(r"\.qml|rror|annot|SVG|svg", messages), messages
+
+
+def installed(prefix, documents):
+    engine = prefix / "bin/goreemark"
+    for part, (binary, title) in PROGRAMS.items():
+        program = prefix / "bin" / binary
+        entry = f"com.goreecloud.goreemark.{part}"
+        for args, child in (((), None), ((documents / "good.gmd",), engine if part == "viewer" else None), ((documents / "bad.gmd",), None)):
+            seen = started(program, title, *args, engine=child)
+            assert entry in seen and "Icon" in seen and f'"{binary}", "{title}"' in seen, seen
+            print(part, "started", "with " + args[0].name if args else "from the menu", "|", seen.splitlines()[0])
+        assert subprocess.run([str(program), "a", "b", "c", "d", "e", "f", "g", "h"], capture_output=True, timeout=20).returncode == 2
+
+
+def main():
+    engine, build = (pathlib.Path(a).resolve() for a in sys.argv[1:])
+    cache = (build / "CMakeCache.txt").read_text()
+    qt = pathlib.Path(re.search(r"^Qt6_DIR:PATH=(.+)$", cache, re.M)[1]).parents[1]
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("GMD_")}
+    clean["QT_QUICK_BACKEND"] = "software"
+    source = repo / "integration/freedesktop"
+    assert hashlib.sha256((source / "com.goreecloud.goreemark.svg").read_bytes()).hexdigest() == ICON
+    with tempfile.TemporaryDirectory(prefix="gmd-native-start-") as tmp:
+        p = pathlib.Path(tmp).resolve()
+        docs = p / "documents"
+        docs.mkdir(mode=0o700)
+        good = b"<!-- goreemark:0.1 -->\n# Start\n\nA paragraph.\n"
+        for name, data in {"good.gmd": good, "CAPS.GMD": good, "other.gmd": good, "note.md": b"# Note\n", "locked.gmdx.age": b"age-encryption.org/v1\n",
+                           "bad.gmd": b"<!-- goreemark:0.1 -->\n\xff\xfe\n", "bad.gmdx": b"not a package",
+                           "mixed.gmd": good + b"One\r\nTwo\n"}.items():
+            (docs / name).write_bytes(data)
+        (docs / "link.gmd").symlink_to("good.gmd")
+        (docs / "folder.gmd").mkdir()
+        (p / "sample.png").write_bytes(fixture())
+        (docs / "good.gmdx").write_bytes(out(engine, "pack", repo / "examples/native-viewer.gmd", f"sample.png={p / 'sample.png'}"))
+        before = {f: f.read_bytes() for f in docs.iterdir() if f.is_file()}
+
+        env = {**clean, "GMD_ENGINE": str(engine), "GMD_FIXTURES": str(docs), "GMD_EVIDENCE": os.environ.get("GMD_EVIDENCE", "")}
+        r = subprocess.run(["xvfb-run", "-a", str(build / "goreemark-start-tests"), "-input", str(repo / "native/tests/tst_start.qml"), "-o", "-,txt"],
+                           env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
+        text = r.stdout.decode(errors="replace")
+        totals = [line for line in text.splitlines() if line.startswith("Totals:")]
+        assert r.returncode == 0 and len(totals) == 1 and " 0 failed, 0 skipped" in totals[0], text
+        print("start screen", totals[0])
+
+        prefix = p / "installed"
+        out("cmake", "--install", build, "--prefix", prefix)
+        files = sorted(str(f.relative_to(prefix)) for f in prefix.rglob("*") if f.is_file())
+        entries = [f"share/applications/com.goreecloud.goreemark.{part}.desktop" for part in PROGRAMS]
+        icon = "share/icons/hicolor/scalable/apps/com.goreecloud.goreemark.svg"
+        assert files == sorted(["bin/goreemark", *(f"bin/{b}" for b, _ in PROGRAMS.values()), *entries, icon]), files
+        assert hashlib.sha256((prefix / icon).read_bytes()).hexdigest() == ICON
+        assert (prefix / "bin/goreemark").read_bytes() == engine.read_bytes()
+        for part, (binary, title) in PROGRAMS.items():
+            path = prefix / f"share/applications/com.goreecloud.goreemark.{part}.desktop"
+            out("desktop-file-validate", path)
+            entry = configparser.ConfigParser(interpolation=None)
+            entry.optionxform = str
+            entry.read(path)
+            entry = entry["Desktop Entry"]
+            assert (entry["Exec"], entry["Name"], entry["StartupWMClass"], entry["Icon"]) == (binary, title, title, pathlib.Path(icon).stem)
+            # Taking over file types is a separate acceptance gate. See docs/FORMAT-DISCOVERY.md.
+            assert "MimeType" not in entry and "NoDisplay" not in entry
+        shown = {**clean, "LD_LIBRARY_PATH": str(qt), "HOME": str(p), "XDG_CONFIG_HOME": str(p / "config"), "XDG_CACHE_HOME": str(p / "cache")}
+        r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -noreset", sys.executable, "-B", __file__, "--installed", str(prefix), str(docs)], env=shown, timeout=240)
+        assert r.returncode == 0
+        assert {f: f.read_bytes() for f in docs.iterdir() if f.is_file()} == before
+    print("Icon, start screens and menu entries passed; documents unchanged, nothing installed outside the temporary directory")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "--installed":
+        installed(pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]))
+    elif len(sys.argv) == 3:
+        main()
+    else:
+        sys.exit(__doc__)

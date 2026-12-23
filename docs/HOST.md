@@ -42,9 +42,43 @@ Bounded source-order typed presentation, plain source and verified GMDX with exp
 ## Native viewer fidelity and encrypted opening (dev.13)
 Typed inline runs support bold, italic, strike-through and inline code, with escaped fixed native markup. Explicit encrypted and signed-encrypted native opening reuse bounded age and SSHSIG admission; no plaintext file created by the viewer, no unsigned fallback in authenticated mode. See docs/VIEWER.md. Full editor, broader fidelity, platform key lifecycle, MIPS and release qualification remain open.
 
+## Icon and start screen (dev.42)
+
+The viewer and the editor show the approved GoreeMark icon, Living Page. The file is `integration/freedesktop/com.goreecloud.goreemark.svg`, the same bytes as `products/goreemark/app-icon.svg` in the public brand-assets repository. `tools/check_native_start.py` holds its SHA-256. Do not redraw or recolor it here; a change needs the founder's approval in brand-assets.
+
+Started without arguments, each program shows a start screen with an Open button (Enter, Space or Ctrl+O). Started with one document, it opens that document:
+
+```sh
+goreemark-form-host [DOCUMENT]
+goreemark-editor [DOCUMENT]
+```
+
+- The engine must be the file named `goreemark` in the same directory as the program. PATH is never searched. A missing engine is reported on the start screen.
+- The viewer opens `.gmd` and `.gmdx`, without checking who made them. The editor opens `.gmd`. Encrypted and signed files still need the explicit commands in [VIEWER.md](VIEWER.md).
+- A link, folder, remote address, other file type or refused document gives a message with the file name. Another file can then be chosen.
+- One window holds one document. To open another, start the program again.
+
+Install into a chosen directory after building. The engine must be named, or the install stops:
+
+```sh
+cmake -S native -B BUILD -DCMAKE_PREFIX_PATH=/absolute/Qt/6.12.0/gcc_64 -DCMAKE_BUILD_TYPE=Release -DGOREEMARK_ENGINE=/absolute/target/release/goreemark
+cmake --build BUILD
+cmake --install BUILD --prefix /absolute/private/prefix
+```
+
+The installed programs do not include Qt; the Qt 6.12.0 libraries must be found another way, so this is not a package for other computers. The menu entries name no file types, because taking over file types is a separate gate in [FORMAT-DISCOVERY.md](FORMAT-DISCOVERY.md). The start screen follows a dark desktop in the viewer and stays light in the editor, like the rest of each program.
+
+Check it with:
+
+```sh
+python3 tools/check_native_start.py ENGINE BUILD
+```
+
+The check installs into a private temporary directory, validates the menu entries and starts the installed programs under Xvfb. It does not cover a real desktop session, Wayland, a real file chooser or a screen reader.
+
 ## Hosted native checks
 
-The `native` job in .github/workflows/verify.yml installs Qt 6.12.0, builds the form host, viewer and editor with warnings as errors, and runs every native suite on each pull request and each push to main. It runs beside the `verify` job.
+The `native` job in .github/workflows/verify.yml installs Qt 6.12.0, builds the viewer and editor with warnings as errors, and runs every native suite on each pull request and each push to main. It runs beside the `verify` job.
 
 aqtinstall and its dependencies are locked by version and hash in tools/ci-qt-requirements.txt. aqtinstall checks each Qt archive against the checksum published by the Qt project; the repository does not hold separate Qt archive hashes. Tests use Xvfb, software rendering and disposable synthetic fixtures. They do not cover assistive technology, real file choosers, GPU rendering or physical devices.
 
