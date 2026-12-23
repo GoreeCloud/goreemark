@@ -18,9 +18,28 @@ Pane{
  // A short window needs its room for the message and the button.
  readonly property bool compact:height<480
  padding:compact?16:24
+ // The window gives the size. Following the wrapped buttons instead would make a loop.
+ implicitWidth:640;implicitHeight:480
  background:Rectangle{color:root.canvas}
  function choose(){if(!launcher.busy){launcher.dismiss();picker.open()}}
  Shortcut{sequences:[StandardKey.Open];onActivated:root.choose()}
+ Shortcut{sequences:[StandardKey.New];enabled:root.launcher.canCreate;onActivated:root.launcher.createNew()}
+ component StartButton:Button{
+  id:action
+  property bool quiet:false
+  signal chosen()
+  enabled:!root.launcher.busy;font.pixelSize:16
+  leftPadding:20;rightPadding:20;implicitHeight:root.compact?44:48
+  contentItem:Label{text:action.text;font:action.font;color:action.quiet?root.accent:root.canvas;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
+  background:Rectangle{
+   color:action.quiet?(action.down?Qt.alpha(root.accent,.15):"transparent"):action.down?Qt.darker(root.accent,1.15):root.accent
+   border.width:action.quiet?1:0;border.color:root.accent;radius:6;opacity:action.enabled?1:.6
+   Rectangle{visible:action.visualFocus;anchors.fill:parent;anchors.margins:-4;color:"transparent";radius:10;border.width:2;border.color:root.accent}
+  }
+  onClicked:chosen()
+  Keys.onReturnPressed:chosen()
+  Keys.onEnterPressed:chosen()
+ }
  FileDialog{id:picker;objectName:"startPicker";title:"Open a document";fileMode:FileDialog.OpenFile;nameFilters:root.filters;onAccepted:root.launcher.open(selectedFile)}
  ScrollView{
   id:scroll
@@ -36,19 +55,10 @@ Pane{
     // A refused file replaces the explanation, so the message is in sight in a small window too.
     Label{objectName:"startProblem";visible:text!=="";text:root.launcher.problem;color:root.problem;font.pixelSize:16;wrapMode:Text.Wrap;textFormat:Text.PlainText;Layout.fillWidth:true;Accessible.role:Accessible.AlertMessage;Accessible.name:text}
     Label{objectName:"startExplanation";visible:root.launcher.problem==="";text:root.explanation;font.pixelSize:16;color:root.soft;wrapMode:Text.Wrap;Layout.fillWidth:true}
-    Button{
-     id:openButton;objectName:"startOpen";focus:true
-     text:root.launcher.busy?"Opening…":"Open a document…"
-     enabled:!root.launcher.busy;font.pixelSize:16
-     leftPadding:20;rightPadding:20;implicitHeight:48;Layout.topMargin:4;Layout.maximumWidth:content.width
-     contentItem:Label{text:openButton.text;font:openButton.font;color:root.canvas;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
-     background:Rectangle{
-      color:openButton.down?Qt.darker(root.accent,1.15):root.accent;radius:6;opacity:openButton.enabled?1:.6
-      Rectangle{visible:openButton.visualFocus;anchors.fill:parent;anchors.margins:-4;color:"transparent";radius:10;border.width:2;border.color:root.accent}
-     }
-     onClicked:root.choose()
-     Keys.onReturnPressed:root.choose()
-     Keys.onEnterPressed:root.choose()
+    Flow{
+     objectName:"startActions";spacing:10;Layout.fillWidth:true;Layout.topMargin:4
+     StartButton{id:openButton;objectName:"startOpen";focus:true;text:root.launcher.busy?"Opening…":"Open a document…";onChosen:root.choose()}
+     StartButton{objectName:"startNew";visible:root.launcher.canCreate;quiet:true;text:"New document";onChosen:root.launcher.createNew()}
     }
    }
   }

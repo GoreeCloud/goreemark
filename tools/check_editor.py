@@ -56,4 +56,33 @@ with tempfile.TemporaryDirectory(prefix="gmd-editor-") as t:
     assert edited.read_bytes()==candidate.replace(b"\n",b"\r\n") and src.read_bytes()==crlf
     for mixed in [crlf+b"LF\n",crlf+b"bare\r"]:
         src.write_bytes(mixed);run("editor-open",src,ok=False)
+# A new document exists only in memory until its first save.
+with tempfile.TemporaryDirectory(prefix="gmd-editor-new-") as t:
+    root=pathlib.Path(t)
+    made=json.loads(run("editor-new"))
+    start=made["source"].encode()
+    assert start==b"<!-- goreemark:0.1 -->\n# Untitled\n" and made["revision"]==hashlib.sha256(start).hexdigest()
+    assert made["document_id"] is None and made["newline"]=="LF" and not list(root.iterdir())
+    draft=start.replace(b"Untitled",b"Shopping")+b"\nMilk\n"
+    assert json.loads(run("editor-new-preview",data=draft))["document"]["blocks"][0]["text"]=="Shopping"
+    bad=[b"",b"# No profile\n",draft.replace(b"\n",b"\r\n"),b"\xff",draft+b"\xe2\x80\xa8",draft+b"x"*262144,b"<!-- goreemark:0.1 -->\n<!-- gmd:meta\ntitle: x\n-->\n# X\n"]
+    for data in bad:
+        run("editor-new-preview",data=data,ok=False)
+        run("editor-new-save",root/"bad.gmd",data=data,ok=False)
+    assert not list(root.iterdir())
+    out=root/"shopping.gmd"
+    reply=json.loads(run("editor-new-save",out,data=draft))
+    assert reply["saved"] and reply["previous_revision"]==made["revision"] and reply["revision"]==hashlib.sha256(draft).hexdigest()
+    assert out.read_bytes()==draft and out.stat().st_mode&0o077==0
+    assert json.loads(run("editor-open",out))["revision"]==reply["revision"]
+    link=root/"link.gmd";link.symlink_to(root/"absent")
+    for dest in [out,link,root/"note.txt",root/"none/x.gmd","relative.gmd"]:
+        run("editor-new-save",dest,data=start,ok=False)
+    run("editor-new","extra",ok=False);run("editor-new-save",data=draft,ok=False)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        results=list(pool.map(lambda d:subprocess.run([str(binary),"editor-new-save",str(root/"race.gmd")],input=d,capture_output=True,timeout=15).returncode,[draft,start]))
+    assert sorted(results)[0]==0 and sorted(results)[1]!=0
+    assert (root/"race.gmd").read_bytes()==[draft,start][results.index(0)]
+    assert out.read_bytes()==draft and sorted(f.name for f in root.iterdir())==["link.gmd","race.gmd","shopping.gmd"]
+print("Editor: new document in memory, first save without overwrite, refused drafts and destinations passed")
 print("Editor: exact source, validation, private copy, stale revision, no-overwrite, concurrent exclusive creation and cleanup passed")

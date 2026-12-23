@@ -156,3 +156,6 @@ Notes, tips, warnings and details say what they are, and documents and forms fol
 
 ## dev.42 icon and start screen
 The Linux viewer and editor show the approved GoreeMark icon and can start from the application menu, with a screen to choose a document. See docs/HOST.md.
+
+## dev.43 new documents
+The Linux editor can start a new document. It has no file until the first save, and saving never replaces an existing file. See docs/EDITOR.md.

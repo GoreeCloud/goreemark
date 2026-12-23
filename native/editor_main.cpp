@@ -16,6 +16,9 @@ int main(int argc,char **argv){
  Launcher launcher(Launcher::installedEngine(),{".gmd"},"openedSource",[](const QString &binary,const QString &document,QObject *parent)->QObject *{
   auto *created=new EditorController(parent);created->start(binary,document);return created;
  });
+ launcher.setCreateNew([](const QString &binary,QObject *parent)->QObject *{
+  auto *created=new EditorController(parent);created->startNew(binary);return created;
+ });
  QQmlApplicationEngine engine;
  if(chosen)engine.setInitialProperties({{"launcher",QVariant::fromValue(&launcher)}});
  else engine.setInitialProperties({{"controller",QVariant::fromValue(&controller)}});

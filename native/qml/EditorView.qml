@@ -493,19 +493,19 @@ Pane{
  ColumnLayout{
   anchors.fill:parent
   Label{text:"GoreeMark · source editor";font.pixelSize:24;font.bold:true;Layout.fillWidth:true}
-  Label{visible:controller.openedSource;text:"Editing: "+controller.documentPath;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;textFormat:Text.PlainText}
+  Label{visible:controller.openedSource;objectName:"documentName";text:controller.unsavedNew?"New document, not saved yet":"Editing: "+controller.documentPath;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;textFormat:Text.PlainText}
   Label{text:"Local draft. Save copy preserves the original and continues editing the new copy. Experimental replacement is separate and requires explicit confirmation. Plain recovery copies are unencrypted. Choose encrypted recovery for confidential drafts.";wrapMode:Text.Wrap;Layout.fillWidth:true}
   Flow{
    objectName:"mainActions";Layout.fillWidth:true;spacing:5
    Button{text:"Undo";objectName:"undo";enabled:source.canUndo&&!controller.busy;onClicked:source.undo()}
    Button{text:"Redo";objectName:"redo";enabled:source.canRedo&&!controller.busy;onClicked:source.redo()}
-   Button{text:"Save copy…";objectName:"save";enabled:controller.valid;onClicked:destination.open()}
-   Button{text:"Document ID…";objectName:"documentIdentity";enabled:controller.openedSource&&!controller.busy;onClicked:identityDialog.open()}
-   Button{text:"Revision…";objectName:"revisionSnapshot";enabled:controller.valid;onClicked:snapshotPicker.open()}
+   Button{text:controller.unsavedNew?"Save…":"Save copy…";objectName:"save";enabled:controller.valid;onClicked:destination.open()}
+   Button{text:"Document ID…";objectName:"documentIdentity";enabled:!controller.unsavedNew&&controller.openedSource&&!controller.busy;onClicked:identityDialog.open()}
+   Button{text:"Revision…";objectName:"revisionSnapshot";enabled:!controller.unsavedNew&&controller.valid;onClicked:snapshotPicker.open()}
   }
-  Button{text:"Experimental replace original…";objectName:"guardedSave";enabled:controller.valid&&controller.dirty;onClicked:guardedSave.open()}
+  Button{text:"Experimental replace original…";objectName:"guardedSave";enabled:!controller.unsavedNew&&controller.valid&&controller.dirty;onClicked:guardedSave.open()}
   Label{visible:controller.replacementUncertain;text:"Replacement outcome uncertain. Saving is blocked for this session. Preserve a recovery copy and inspect the source, backup and receipt before reopening.";wrapMode:Text.Wrap;Layout.fillWidth:true;textFormat:Text.PlainText}
-  Button{text:"Encrypted revision…";enabled:controller.valid;onClicked:encryptedSnapshotPicker.open()}
+  Button{text:"Encrypted revision…";enabled:!controller.unsavedNew&&controller.valid;onClicked:encryptedSnapshotPicker.open()}
   Button{text:"Interrupted save recovery…";objectName:"transactionRecovery";enabled:controller.openedSource&&!controller.busy;onClicked:transactionDialog.open()}
   Button{text:"Revision catalogs…";objectName:"revisionCatalogs";enabled:controller.openedSource&&!controller.busy;onClicked:catalogDialog.open()}
   Button{text:"Revision history…";objectName:"revisionHistory";enabled:controller.openedSource&&!controller.busy;onClicked:historyDialog.open()}
@@ -537,7 +537,11 @@ Pane{
      readOnly:!controller.openedSource||controller.busy
      Accessible.name:"GoreeMark source"
      onTextChanged:if(controller.openedSource)controller.update(text)
-     Component.onCompleted: if(controller.openedSource) source.text=controller.source
+     Component.onCompleted:{
+      if(controller.openedSource)source.text=controller.source
+      // Typing replaces the placeholder title of a new document.
+      if(controller.unsavedNew){const at=text.indexOf("Untitled");forceActiveFocus();if(at>=0)select(at,at+8)}
+     }
      Connections{target:controller;function onOpened(){source.text=controller.source} function onRestored(text){source.text=text}}
     }
    }

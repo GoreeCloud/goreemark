@@ -17,6 +17,8 @@ public:
      auto *c=new EditorController(parent);c->start(binary,document);return c;},this)
    :new Launcher(engine,{".gmd",".gmdx"},"ready",[](const QString &binary,const QString &document,QObject *parent)->QObject *{
      auto *c=new Controller(parent);c->startViewer(binary,{document.endsWith(".gmdx",Qt::CaseInsensitive)?"viewer-package-host":"viewer-host",document});return c;},this);
+  if(editor)made->setCreateNew([](const QString &binary,QObject *parent)->QObject *{
+   auto *c=new EditorController(parent);c->startNew(binary);return c;});
   return made;
  }
  Q_INVOKABLE QString windowIconColor(double x,double y){

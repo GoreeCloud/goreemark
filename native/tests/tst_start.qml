@@ -81,6 +81,51 @@ Item{
    window.discardApproved=true;window.close();verify(!window.visible)
    window.destroy();wait(0);launcher.destroy()
   }
+  function test_newDocument(){
+   const launcher=setup.launcher(true,enginePath);verify(launcher.canCreate)
+   const window=editorWindow.createObject(null,{launcher:launcher});verify(window)
+   const root=window.contentItem
+   tryVerify(()=>findChild(root,"startNew")!==null);verify(findChild(root,"startNew").visible)
+   window.requestActivate();tryVerify(()=>window.active)
+   findChild(root,"startNew").forceActiveFocus();keyClick(Qt.Key_Return)
+   tryVerify(()=>findChild(root,"source")!==null,10000)
+   const made=launcher.controller,source=findChild(root,"source")
+   tryVerify(()=>made.valid);verify(made.unsavedNew);verify(!made.dirty);compare(made.documentPath,"")
+   compare(findChild(root,"documentName").text,"New document, not saved yet");compare(findChild(root,"save").text,"Save…")
+   compare(source.selectedText,"Untitled")
+   // Nothing that needs an original file is offered or accepted.
+   for(const name of ["documentIdentity","revisionSnapshot","guardedSave"])verify(!findChild(root,name).enabled,name)
+   made.snapshotUrl(fixtures+"new.gmdrev");compare(made.error,"Save the document first.");made.saveIdentityCopy(fixtures+"new-id.gmd","assign");compare(made.error,"Save the document first.")
+   // Typing replaces the placeholder title.
+   for(const key of [Qt.Key_M,Qt.Key_I,Qt.Key_L,Qt.Key_K])keyClick(key)
+   compare(source.text,"<!-- goreemark:0.1 -->\n# milk\n");tryVerify(()=>made.valid&&made.dirty,10000)
+   compare(made.documentModel.blocks[0].text,"milk");picture(root,"editor-new")
+   // Closing asks first, because the text exists nowhere else.
+   window.close();verify(window.visible);tryVerify(()=>findChild(window,"closePrompt").visible);findChild(window,"closePrompt").close()
+   // An existing name is refused, and the draft stays ready for another one.
+   made.saveUrl(fixtures+"other.gmd");verify(made.error.includes("“other.gmd” already exists"),made.error);verify(made.valid);verify(made.unsavedNew)
+   made.saveUrl(fixtures+"link.gmd");verify(made.error.includes("already exists"));verify(made.unsavedNew)
+   made.saveUrl(fixtures+"none/created.gmd");tryVerify(()=>!made.busy);verify(made.error.includes("Your text is still here"));verify(made.unsavedNew);verify(made.dirty)
+   source.insert(source.length,"\nBread\n");tryVerify(()=>made.valid,10000)
+   made.saveUrl(fixtures+"created.gmd");tryVerify(()=>!made.unsavedNew,10000)
+   verify(made.valid);verify(!made.dirty);compare(made.status,"Document saved and verified.")
+   verify(findChild(root,"documentName").text.endsWith("/created.gmd"));compare(findChild(root,"save").text,"Save copy…")
+   verify(findChild(root,"documentIdentity").enabled)
+   // From here it is an ordinary document: later edits are checked against the saved file.
+   source.insert(source.length,"Eggs\n");tryVerify(()=>made.valid&&made.dirty,10000)
+   made.saveUrl(fixtures+"created-copy.gmd");tryVerify(()=>made.documentPath.endsWith("created-copy.gmd"),10000)
+   window.close();verify(!window.visible);window.destroy();wait(0);launcher.destroy()
+  }
+  function test_newDocumentUntouched(){
+   const launcher=setup.launcher(true,enginePath);launcher.createNew();settled(launcher)
+   const window=editorWindow.createObject(null,{launcher:launcher});tryVerify(()=>launcher.controller.valid)
+   window.close();verify(!window.visible);window.destroy();wait(0);launcher.destroy()
+  }
+  function test_newDocumentRefused(){
+   const viewer=setup.launcher(false,enginePath);verify(!viewer.canCreate);viewer.createNew();verify(!viewer.busy);verify(!viewer.controller);viewer.destroy()
+   const alone=setup.launcher(true,enginePath+"-missing");alone.createNew();verify(!alone.busy);verify(alone.problem.includes("engine is missing"));alone.destroy()
+   const broken=setup.launcher(true,"/bin/false");broken.createNew();settled(broken);verify(broken.problem.includes("could not be started"));verify(!broken.controller);broken.destroy()
+  }
   function test_closesBeforeOpening(){
    const launcher=setup.launcher(true,enginePath)
    const window=editorWindow.createObject(null,{launcher:launcher});window.close();verify(!window.visible);window.destroy();wait(0);launcher.destroy()
@@ -88,13 +133,14 @@ Item{
   function test_look_data(){return [
    {tag:"light",dark:false,width:760,height:640},{tag:"dark",dark:true,width:760,height:640},
    {tag:"light-narrow",dark:false,width:320,height:360},{tag:"dark-narrow",dark:true,width:320,height:360},
-   {tag:"wide-letters",dark:false,width:320,height:360,spacing:1.6}]}
+   {tag:"wide-letters",dark:false,width:320,height:360,spacing:1.6},
+   {tag:"editor-narrow",dark:false,width:320,height:360,editor:true},{tag:"editor-wide-letters",dark:false,width:320,height:360,editor:true,spacing:1.6}]}
   function test_look(row){
-   const launcher=setup.launcher(false,enginePath)
+   const launcher=setup.launcher(!!row.editor,enginePath)
    const host=Qt.createQmlObject("import QtQuick;Item{width:"+row.width+";height:"+row.height+"}",test.parent)
    const view=startView.createObject(host,{launcher:launcher,dark:row.dark});verify(view)
    for(const color of [view.ink,view.soft,view.problem,view.accent])verify(contrast(color,view.canvas)>=4.5)
-   if(row.spacing)for(const name of ["startHeading","startExplanation","startProblem","startOpen"])findChild(view,name).font.letterSpacing=row.spacing
+   if(row.spacing)for(const name of ["startHeading","startExplanation","startProblem","startOpen","startNew"])findChild(view,name).font.letterSpacing=row.spacing
    const button=findChild(view,"startOpen");verify(button.height>=44);verify(button.Accessible.name!==""||button.text!=="")
    launcher.open(fixtures+"bad.gmd");settled(launcher)
    function inside(names){
@@ -103,9 +149,10 @@ Item{
      verify(at.x>=0&&at.x+item.width<=view.width+.5&&at.y>=0&&at.y+item.height<=view.height+.5,name)
     }
    }
-   waitForRendering(view);inside(["startIcon","startHeading","startProblem","startOpen"]);verify(!findChild(view,"startExplanation").visible)
+   const actions=row.editor?["startOpen","startNew"]:["startOpen"];compare(findChild(view,"startNew").visible,!!row.editor)
+   waitForRendering(view);inside(["startIcon","startHeading","startProblem"].concat(actions));verify(!findChild(view,"startExplanation").visible)
    picture(host,"start-"+row.tag+"-problem")
-   launcher.dismiss();waitForRendering(view);inside(["startIcon","startHeading","startExplanation","startOpen"]);verify(!findChild(view,"startProblem").visible)
+   launcher.dismiss();waitForRendering(view);inside(["startIcon","startHeading","startExplanation"].concat(actions));verify(!findChild(view,"startProblem").visible)
    picture(host,"start-"+row.tag)
    view.destroy();host.destroy();wait(0);launcher.destroy()
   }

@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T20:14:50+00:00 |
+| Last edited | 2026-12-23T21:15:27+00:00 |
 
 Implemented means present in this repository with automated tests on synthetic files. It does not mean released, installed or independently reviewed. [FEATURES.md](FEATURES.md) has the history by version.
 
@@ -19,7 +19,7 @@ Implemented means present in this repository with automated tests on synthetic f
 | `.gmdx` packages with PNG images | Library, command line, native viewer | Rust, Python, Qt | [PACKAGE.md](PACKAGE.md) |
 | Signatures with OpenSSH keys | Library, command line, native viewer | Rust, Python, Qt | [AUTHENTICATION.md](AUTHENTICATION.md) |
 | Encryption with age | Library, command line, native viewer | Rust, Python, Qt | [CONFIDENTIALITY.md](CONFIDENTIALITY.md) |
-| Native editor, recovery, guarded saving, history, catalogs and document identity | Linux only | Python, Qt | [EDITOR.md](EDITOR.md) |
+| Native editor, new documents, recovery, guarded saving, history, catalogs and document identity | Linux only | Python, Qt | [EDITOR.md](EDITOR.md) |
 | Markdown import and export for the compatible subset | Command line | Rust, Python | [ADOPTION.md](ADOPTION.md) |
 
 ## Platforms

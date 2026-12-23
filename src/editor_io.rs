@@ -112,6 +112,27 @@ pub fn save_as(
         json!({"version":1,"saved":true,"previous_revision":expected,"revision":editor::revision(encoded.as_bytes())}),
     )
 }
+/// A new document exists only in memory until it is saved. Its fixed text is the
+/// revision authority, so the usual edit rules also apply to it.
+const NEW_DOCUMENT: &[u8] = b"<!-- goreemark:0.1 -->\n# Untitled\n";
+pub fn new_document() -> Result<Value, String> {
+    open(NEW_DOCUMENT)
+}
+pub fn validate_new(candidate: &[u8]) -> Result<Value, String> {
+    validate(NEW_DOCUMENT, &editor::revision(NEW_DOCUMENT), candidate)
+}
+/// First save of a new document. Never replaces an existing file.
+pub fn save_new(candidate: &[u8], dest: &Path) -> Result<Value, String> {
+    if !dest.is_absolute() || dest.extension().and_then(|x| x.to_str()) != Some("gmd") {
+        return Err("choose an absolute new .gmd destination".into());
+    }
+    let previous = editor::revision(NEW_DOCUMENT);
+    let encoded = prepare_gui(NEW_DOCUMENT, &previous, candidate)?;
+    publish(dest, encoded.as_bytes(), MAX_SOURCE, || Ok(()))?;
+    Ok(
+        json!({"version":1,"saved":true,"previous_revision":previous,"revision":editor::revision(encoded.as_bytes())}),
+    )
+}
 /// Save a new copy whose only difference is its document identity.
 /// The caller supplies the change; the original and any open draft are untouched.
 pub fn identity_copy(
