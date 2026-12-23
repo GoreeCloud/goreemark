@@ -16,6 +16,9 @@ def main():
     assert plain[1]["outputs"][0]["value"]=="4" and plain[5]["outputs"][0]["value"]=="10"
     assert plain[4]["outputs"][0]["value"]=="true" and plain[6]["selected"]==0
     assert "https://example.invalid" not in json.dumps(plain[0])
+    table=next(b for b in plain[0]["document"]["blocks"] if b["kind"]=="table")
+    assert table["headers"]==["Topic","Status","Pages"] and table["rows"]==[["Reading","Started","12"],["Writing","Next","3"]]
+    assert table["align"]==["left","center","right"] and table["row_runs"][0][0][0]["code"]
     assert all("data" not in b for b in plain[0]["document"]["blocks"])
     with tempfile.TemporaryDirectory() as t:
         root=pathlib.Path(t);p=root/"viewer.gmdx";png=root/"sample.png";png.write_bytes(fixture())

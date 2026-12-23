@@ -1,7 +1,7 @@
 //! Bounded source-order presentation model for trusted native hosts.
 //! No document-authored URLs, markup, scripts or filesystem operations.
 use crate::{host::Host, package::Package, visual::Visual, Component, Document, Error};
-use pulldown_cmark::{Event, Tag, TagEnd};
+use pulldown_cmark::{Alignment, Event, Tag, TagEnd};
 use serde_json::{json, Value as Json};
 
 pub const MAX_BLOCKS: usize = 2048;
@@ -16,6 +16,9 @@ fn push(blocks: &mut Vec<Json>, block: Json) -> Result<(), Error> {
     Ok(())
 }
 const MAX_RUNS: usize = 8192;
+/// Short rows are padded to the header width, so a small file could otherwise
+/// describe a very large table.
+const MAX_CELLS: usize = 8192;
 #[derive(Default)]
 struct Inline {
     text: String,
@@ -50,6 +53,31 @@ impl Inline {
             self.runs.clear();
         }
         Ok(())
+    }
+}
+/// A Markdown table being read. Cells keep plain text and typed runs side by side.
+#[derive(Default)]
+struct Table {
+    align: Vec<&'static str>,
+    headers: Vec<Json>,
+    header_runs: Vec<Json>,
+    rows: Vec<Vec<Json>>,
+    row_runs: Vec<Vec<Json>>,
+}
+impl Table {
+    fn cell(&mut self, inline: &mut Inline) {
+        let text = Json::from(std::mem::take(&mut inline.text));
+        let runs = Json::from(std::mem::take(&mut inline.runs));
+        if let (Some(row), Some(row_runs)) = (self.rows.last_mut(), self.row_runs.last_mut()) {
+            row.push(text);
+            row_runs.push(runs);
+        } else {
+            self.headers.push(text);
+            self.header_runs.push(runs);
+        }
+    }
+    fn block(self) -> Json {
+        json!({"kind":"table","title":"","headers":self.headers,"rows":self.rows,"align":self.align,"header_runs":self.header_runs,"row_runs":self.row_runs})
     }
 }
 fn visual(v: &Visual, form: &mut usize) -> Json {
@@ -98,6 +126,8 @@ pub fn model(doc: &Document<'_>, package: Option<&Package>) -> Result<Json, Erro
     let mut form = 0;
     let mut skip = false;
     let mut media_bytes = 0usize;
+    let mut table: Option<Table> = None;
+    let mut cells = 0usize;
     for (event, span) in doc.parser().into_offset_iter() {
         let start = doc.body_offset + span.start;
         if skip {
@@ -183,10 +213,41 @@ pub fn model(doc: &Document<'_>, package: Option<&Package>) -> Result<Json, Erro
                 inline.flush(&mut blocks, kind)?;
                 push(&mut blocks, json!({"kind":"rule"}))?;
             }
-            Event::End(TagEnd::TableCell) => inline.append(" | ", false)?,
-            Event::End(TagEnd::TableRow | TagEnd::TableHead) => {
+            Event::Start(Tag::Table(columns)) => {
                 inline.flush(&mut blocks, kind)?;
                 kind = "text";
+                table = Some(Table {
+                    align: columns
+                        .iter()
+                        .map(|a| match a {
+                            Alignment::None => "none",
+                            Alignment::Left => "left",
+                            Alignment::Center => "center",
+                            Alignment::Right => "right",
+                        })
+                        .collect(),
+                    ..Table::default()
+                });
+            }
+            Event::Start(Tag::TableRow) => {
+                if let Some(t) = table.as_mut() {
+                    t.rows.push(Vec::new());
+                    t.row_runs.push(Vec::new());
+                }
+            }
+            Event::End(TagEnd::TableCell) => {
+                cells += 1;
+                if cells > MAX_CELLS {
+                    return Err(Error::OutputLimit);
+                }
+                if let Some(t) = table.as_mut() {
+                    t.cell(&mut inline);
+                }
+            }
+            Event::End(TagEnd::Table) => {
+                if let Some(t) = table.take() {
+                    push(&mut blocks, t.block())?;
+                }
             }
             Event::End(
                 TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::CodeBlock | TagEnd::Item,

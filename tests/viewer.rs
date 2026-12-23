@@ -118,3 +118,114 @@ fn inline_run_limit_is_bounded() {
     let d = Document::parse(source.as_bytes()).unwrap();
     assert!(model(&d, None).is_err());
 }
+
+const TABLE: &str = "<!-- goreemark:0.1 -->\nBefore\n\n| Topic | **Status** | N |\n|:--|:-:|--:|\n| `a\\|b` | *Started* [x](https://example.invalid) | 1 |\n| short |\n| one | two | 3 | extra |\n| &lt;img src=x&gt; | ~~old~~ | ![alt](file:///x) |\n\nAfter\n";
+#[test]
+fn markdown_table_is_a_typed_table() {
+    let d = Document::parse(TABLE.as_bytes()).unwrap();
+    let m = model(&d, None).unwrap();
+    let b = m["blocks"].as_array().unwrap();
+    assert_eq!(
+        b.iter()
+            .map(|x| x["kind"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["text", "table", "text"]
+    );
+    let t = &b[1];
+    assert_eq!(t["title"], "");
+    assert_eq!(t["headers"], serde_json::json!(["Topic", "Status", "N"]));
+    assert_eq!(t["align"], serde_json::json!(["left", "center", "right"]));
+    // Short rows are padded and extra cells dropped, as in GitHub tables.
+    assert_eq!(
+        t["rows"],
+        serde_json::json!([
+            ["a|b", "Started x", "1"],
+            ["short", "", ""],
+            ["one", "two", "3"],
+            ["<img src=x>", "old", "[Image: alt]"]
+        ])
+    );
+    assert_eq!(t["header_runs"][1][0]["bold"], true);
+    assert_eq!(t["row_runs"][0][0][0]["code"], true);
+    assert_eq!(t["row_runs"][0][1][0]["italic"], true);
+    assert_eq!(t["row_runs"][3][1][0]["strike"], true);
+    // Styles never leak into the next cell, and runs always match the plain text.
+    assert_eq!(t["row_runs"][0][2][0]["italic"], false);
+    let rows = t["rows"].as_array().unwrap();
+    for (row, runs) in rows.iter().zip(t["row_runs"].as_array().unwrap()) {
+        let (row, runs) = (row.as_array().unwrap(), runs.as_array().unwrap());
+        assert_eq!((row.len(), runs.len()), (3, 3));
+        for (cell, runs) in row.iter().zip(runs) {
+            let joined: String = runs
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["text"].as_str().unwrap())
+                .collect();
+            assert_eq!(cell, &joined);
+        }
+    }
+    let text = m.to_string();
+    assert!(!text.contains("example.invalid") && !text.contains("file:"));
+}
+#[test]
+fn markdown_tables_keep_their_place() {
+    let kinds = |s: &str| {
+        let s = format!("<!-- goreemark:0.1 -->\n{s}");
+        let d = Document::parse(s.as_bytes()).unwrap();
+        let m = model(&d, None).unwrap();
+        let blocks = m["blocks"].as_array().unwrap().clone();
+        blocks
+            .iter()
+            .map(|b| {
+                format!(
+                    "{}:{}",
+                    b["kind"].as_str().unwrap(),
+                    b["text"].as_str().unwrap_or("")
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let table = "| a |\n|---|\n| b |\n";
+    assert_eq!(
+        kinds(&format!("# H\n{table}\n{table}")),
+        ["heading:H", "table:", "table:"]
+    );
+    assert_eq!(
+        kinds("- item\n\n  | a |\n  |---|\n  | b |\n- next\n"),
+        ["text:• item", "table:", "text:• next"]
+    );
+    assert_eq!(
+        kinds("> | a |\n> |---|\n> | b |\n\nend\n"),
+        ["table:", "text:end"]
+    );
+    // A header without rows is still shown.
+    let d = Document::parse(b"<!-- goreemark:0.1 -->\n| a | |\n|---|---|\n").unwrap();
+    let m = model(&d, None).unwrap();
+    assert_eq!(m["blocks"][0]["headers"], serde_json::json!(["a", ""]));
+    assert_eq!(m["blocks"][0]["rows"], serde_json::json!([]));
+    // Without the profile marker, pipes stay ordinary text.
+    let d = Document::parse(table.as_bytes()).unwrap();
+    assert_eq!(model(&d, None).unwrap()["blocks"][0]["kind"], "text");
+}
+#[test]
+fn markdown_table_cells_are_bounded() {
+    let wide = |columns: usize, rows: usize| {
+        format!(
+            "<!-- goreemark:0.1 -->\n|{}\n|{}\n{}",
+            "a|".repeat(columns),
+            "-|".repeat(columns),
+            "|x\n".repeat(rows)
+        )
+    };
+    let check = |s: String| {
+        let d = Document::parse(s.as_bytes()).unwrap();
+        model(&d, None).is_ok()
+    };
+    assert!(check(wide(64, 127)));
+    assert!(!check(wide(64, 128)));
+    // The parser's own event limit refuses this one earlier.
+    assert!(Document::parse(wide(1000, 1000).as_bytes()).is_err());
+    // The limit covers the whole document, not each table.
+    assert!(!check(wide(64, 100) + "\n" + &wide(64, 100)));
+}

@@ -2,6 +2,11 @@
 # Family learning
 Text with [a label](https://example.invalid) and **bold**, *italic*, ~~strike~~, `code` and &lt;img src=x&gt;.
 
+| Topic | **Status** | Pages |
+|:--|:-:|--:|
+| `Reading` | *Started* | 12 |
+| Writing | Next | 3 |
+
 ```gmd:table
 title: Study
 Subject | Minutes
