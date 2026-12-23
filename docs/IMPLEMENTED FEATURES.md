@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T07:07:28+00:00 |
+| Last edited | 2026-12-23T18:40:39+00:00 |
 
 Implemented means present in this repository with automated tests on synthetic files. It does not mean released, installed or independently reviewed. [FEATURES.md](FEATURES.md) has the history by version.
 
@@ -14,6 +14,7 @@ Implemented means present in this repository with automated tests on synthetic f
 | Parsing, validation, source-preserving structure and inert HTML | Rust library and command line | Rust, CommonMark comparison | [SPECIFICATION.md](SPECIFICATION.md) |
 | Calculations, tables, charts, progress, quizzes, layouts and forms | Library, command line, native viewer | Rust, Python, Qt | [SPECIFICATION.md](SPECIFICATION.md) |
 | Markdown tables with alignment and styled cells | Library, native viewer | Rust, Python, Qt | [VIEWER.md](VIEWER.md) |
+| Labeled notes, tips, warnings and details; light and dark colors | Native viewer | Qt | [VIEWER.md](VIEWER.md) |
 | `.gmdx` packages with PNG images | Library, command line, native viewer | Rust, Python, Qt | [PACKAGE.md](PACKAGE.md) |
 | Signatures with OpenSSH keys | Library, command line, native viewer | Rust, Python, Qt | [AUTHENTICATION.md](AUTHENTICATION.md) |
 | Encryption with age | Library, command line, native viewer | Rust, Python, Qt | [CONFIDENTIALITY.md](CONFIDENTIALITY.md) |

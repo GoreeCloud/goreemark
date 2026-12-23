@@ -5,17 +5,26 @@ import QtQuick.Layouts
 Pane {
  id: root
  required property var controller
- readonly property color canvas: "#F7F7F7"
- readonly property color accent: "#00697A"
+ property bool dark: Application.styleHints.colorScheme===Qt.Dark
+ readonly property color canvas: dark?"#161818":"#F7F7F7"
+ readonly property color surface: dark?"#242828":"#FFFFFF"
+ readonly property color ink: dark?"#ECEEEE":"#202020"
+ readonly property color soft: dark?"#A9B1B2":"#525252"
+ readonly property color accent: dark?"#7FD3DE":"#00697A"
+ readonly property color line: dark?"#3A3F40":"#D2D2D2"
+ readonly property color problem: dark?"#FFB4AB":"#B3261E"
  padding: 0
  palette.window: canvas
- palette.base: "#FFFFFF"
- palette.text: "#202020"
- palette.windowText: "#202020"
- palette.button: "#FFFFFF"
- palette.buttonText: "#202020"
+ palette.base: surface
+ palette.text: ink
+ palette.windowText: ink
+ palette.button: surface
+ palette.buttonText: ink
  palette.highlight: accent
- palette.highlightedText: "#FFFFFF"
+ palette.highlightedText: canvas
+ palette.mid: soft
+ palette.midlight: line
+ palette.dark: accent
  background: Rectangle { color: root.canvas }
  function current(name) {
    let v = controller.values[name]
@@ -28,17 +37,11 @@ Pane {
   ColumnLayout {
    width: Math.max(0, parent.width)
    spacing: 16
-   Rectangle {
-    Layout.fillWidth: true; implicitHeight: intro.implicitHeight+40
-    color: "#C4F2F4"
-    ColumnLayout {
-     id: intro
-     anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-     anchors.margins: 20; spacing: 6
-     Label { text: "GOREEMARK  /  LOCAL FORM"; color: "#064D58"; font.pixelSize: 13; font.bold: true; textFormat: Text.PlainText; Layout.fillWidth: true }
-     Label { text: controller.schema.title || "Document form"; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 26; font.bold: true; color: "#064D58"; Layout.fillWidth: true }
-     Label { text: "Changes stay in this session. Nothing is saved or submitted."; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#064D58"; Layout.fillWidth: true }
-    }
+   ColumnLayout {
+    Layout.fillWidth: true; Layout.leftMargin: 20; Layout.rightMargin: 20; Layout.topMargin: 16
+    spacing: 6
+    Label { text: controller.schema.title || "Document form"; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 24; font.bold: true; Layout.fillWidth: true }
+    Label { text: "Changes stay in this session. Nothing is saved or submitted."; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: root.soft; Layout.fillWidth: true }
    }
    ColumnLayout {
     Layout.fillWidth: true; Layout.leftMargin: 20; Layout.rightMargin: 20; Layout.bottomMargin: 24
@@ -46,7 +49,7 @@ Pane {
     Label {
      Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
      text: controller.error || (controller.busy ? "Recalculating…" : controller.ready ? "Ready · offline" : "Opening form…")
-     color: controller.error ? "#B3261E" : "#525252"
+     color: controller.error ? root.problem : root.soft
      Accessible.name: text
      objectName: "status"
     }
@@ -121,12 +124,12 @@ Pane {
         currentIndex: field.spec.options.indexOf(root.current(field.fieldName))
         implicitHeight: 44
         enabled: controller.ready && !controller.busy
-        contentItem: Text { text: choice.displayText; textFormat: Text.PlainText; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; color: "#202020"; leftPadding: 12 }
+        contentItem: Text { text: choice.displayText; textFormat: Text.PlainText; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; color: root.ink; leftPadding: 12 }
         delegate: ItemDelegate {
          required property string modelData
          required property int index
          width: choice.width
-         contentItem: Text { text: modelData; textFormat: Text.PlainText; color: "#202020"; wrapMode: Text.Wrap }
+         contentItem: Text { text: modelData; textFormat: Text.PlainText; color: root.ink; wrapMode: Text.Wrap }
          highlighted: choice.highlightedIndex===index
         }
         onActivated: function(index) { controller.setValue(field.fieldName,field.spec.options[index]) }
@@ -149,7 +152,7 @@ Pane {
       }
      }
     }
-    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#D2D2D2" }
+    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: root.line }
     Label { text: "Calculated results"; font.pixelSize: 20; font.bold: true; Layout.fillWidth: true }
     Repeater {
      model: controller.outputs
@@ -162,7 +165,7 @@ Pane {
       Accessible.name: "Result "+(index+1)+": "+text
       wrapMode: Text.WrapAnywhere
       font.pixelSize: 18
-      color: "#064D58"
+      color: root.accent
       Layout.fillWidth: true
      }
     }

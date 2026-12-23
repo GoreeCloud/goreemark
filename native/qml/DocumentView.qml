@@ -16,26 +16,48 @@ Pane {
    return t
   }).join("")
  }
+ // Follows the desktop. A host that is always light or dark can set it.
+ property bool dark: Application.styleHints.colorScheme===Qt.Dark
+ readonly property color canvas: dark?"#161818":"#F7F7F7"
+ readonly property color tint: dark?"#242828":"#ECECEC"
+ readonly property color ink: dark?"#ECEEEE":"#202020"
+ readonly property color soft: dark?"#A9B1B2":"#525252"
+ readonly property color accent: dark?"#7FD3DE":"#00697A"
+ readonly property color headerTint: dark?"#1E3336":"#E3F4F5"
+ readonly property color line: dark?"#3A3F40":"#D2D2D2"
+ readonly property color problem: dark?"#FFB4AB":"#B3261E"
+ readonly property color caution: dark?"#F5B860":"#8A5000"
+ readonly property color good: dark?"#7FD8A0":"#1F6B3B"
+ readonly property var asides: ({note:{label:"Note",color:accent},tip:{label:"Tip",color:good},warning:{label:"Warning",color:caution},details:{label:"Details",color:soft}})
  padding: 0
- background: Rectangle{color:"#F7F7F7"}
+ palette.window: canvas
+ palette.base: canvas
+ palette.text: ink
+ palette.windowText: ink
+ palette.button: tint
+ palette.buttonText: ink
+ palette.mid: soft
+ palette.midlight: line
+ palette.dark: accent
+ palette.highlight: accent
+ palette.highlightedText: canvas
+ background: Rectangle{color:root.canvas}
  ColumnLayout{
   anchors.fill: parent; spacing: 0
-  Rectangle{
-   Layout.fillWidth:true; implicitHeight:header.implicitHeight+24;color:"#C4F2F4"
-   ColumnLayout{
-    id:header;anchors.left:parent.left;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter;anchors.margins:16
-    Label{text:"GoreeMark · Document viewer";font.pixelSize:22;font.bold:true;color:"#064D58";Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText}
-    Label{text:controller.trust || "Opening local document…";Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText;color:"#064D58"}
-    Button{objectName:"backToDocument";visible:controller.selected>0;text:"Back to document";implicitHeight:44;enabled:!controller.busy;onClicked:controller.selectForm(0)}
-    Label{visible:controller.error!=="";text:controller.error;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;color:"#B3261E"}
-   }
+  // One slim line keeps the trust statement in sight without taking space from the page.
+  ColumnLayout{
+   Layout.fillWidth:true;Layout.leftMargin:16;Layout.rightMargin:16;Layout.topMargin:8;Layout.bottomMargin:8;spacing:4
+   Label{objectName:"trust";text:controller.trust || "Opening local document…";Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;color:root.soft}
+   Label{visible:controller.error!=="";text:controller.error;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;color:root.problem}
+   Button{objectName:"backToDocument";visible:controller.selected>0;text:"Back to document";implicitHeight:44;enabled:!controller.busy;onClicked:controller.selectForm(0)}
   }
+  Rectangle{Layout.fillWidth:true;implicitHeight:1;color:root.line}
   Loader{
    Layout.fillWidth:true;Layout.fillHeight:true
    sourceComponent:controller.selected>0?formPage:documentPage
   }
  }
- Component{id:formPage;FormView{controller:root.controller}}
+ Component{id:formPage;FormView{controller:root.controller;dark:root.dark}}
  Component{
   id:documentPage
   ScrollView{
@@ -54,7 +76,7 @@ Pane {
       Label{
        visible:!!block.item.title
        text:block.item.title || ""
-       textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;Layout.fillWidth:true;font.pixelSize:18;font.bold:true;color:"#064D58"
+       textFormat:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;font.pixelSize:18;font.bold:true;color:root.accent
       }
       Loader{
        Layout.fillWidth:true
@@ -69,25 +91,57 @@ Pane {
          case "image":return imageView
          case "calculation":return calculationView
          case "rule":return ruleView
+         case "code":return codeView
+         case "note":case "tip":case "warning":case "details":return asideView
          default:return textView
         }
        }
       }
       Component{id:textView;Label{
        objectName:"text_"+block.index
-       readonly property bool styled: block.item.kind!=="code" && !!block.item.runs && block.item.runs.some(r=>r.bold||r.italic||r.strike||r.code)
+       readonly property bool styled: !!block.item.runs && block.item.runs.some(r=>r.bold||r.italic||r.strike||r.code)
        text:styled?root.styledRuns(block.item.runs):(block.item.text || "")
-       textFormat:styled?Text.RichText:Text.PlainText;wrapMode:Text.WrapAnywhere
+       textFormat:styled?Text.RichText:Text.PlainText;wrapMode:Text.Wrap
        Accessible.name:block.item.text || ""
        font.pixelSize:block.item.kind==="heading"?24:16;font.bold:block.item.kind==="heading"
-       font.family:block.item.kind==="code"?"monospace":Qt.application.font.family
       }}
-      Component{id:ruleView;Rectangle{implicitHeight:1;color:"#D2D2D2"}}
-      Component{id:formLink;Button{
-       objectName:"openForm_"+block.item.index;text:"Open interactive form";implicitHeight:44
+      Component{id:codeView;Rectangle{
+       implicitHeight:codeText.implicitHeight+24;color:root.tint
+       // The tint shows where code starts and ends, including its spaces.
+       Label{
+        id:codeText;objectName:"text_"+block.index
+        anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:12
+        text:block.item.text.replace(/\n+$/,"");textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;font.family:"monospace";font.pixelSize:15
+       }
+      }}
+      // The written label carries the meaning. The colored rule only supports it.
+      Component{id:asideView;Item{
+       id:aside
+       objectName:"aside_"+block.index
+       readonly property var look:root.asides[block.item.kind]
+       implicitHeight:asideColumn.implicitHeight+4
+       Rectangle{width:3;height:parent.height;color:aside.look.color}
+       ColumnLayout{
+        id:asideColumn
+        anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.leftMargin:14;anchors.topMargin:2;spacing:4
+        Label{objectName:"asideLabel_"+block.index;text:aside.look.label;textFormat:Text.PlainText;font.bold:true;font.pixelSize:15;color:aside.look.color}
+        Label{
+         objectName:"text_"+block.index
+         readonly property var runs:block.item.runs||[]
+         readonly property bool styled:runs.some(r=>r.bold||r.italic||r.strike||r.code)
+         // Block text ends with the source line break, which would show as an empty line.
+         text:styled?root.styledRuns(runs).replace(/(<br\/>)+$/,""):(block.item.text||"").replace(/\n+$/,"")
+         textFormat:styled?Text.RichText:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;font.pixelSize:16
+         Accessible.name:aside.look.label+": "+(block.item.text||"").replace(/\n+$/,"")
+        }
+       }
+      }}
+      Component{id:ruleView;Rectangle{implicitHeight:1;color:root.line}}
+      Component{id:formLink;Item{implicitHeight:44;Button{
+       objectName:"openForm_"+block.item.index;text:"Open interactive form";implicitHeight:44;leftPadding:16;rightPadding:16
        Accessible.name:"Open "+block.item.title
        enabled:controller.ready&&!controller.busy;onClicked:controller.selectForm(block.item.index)
-      }}
+      }}}
       Component{id:tableView;GridLayout{
        id:table
        objectName:"table_"+block.index
@@ -113,12 +167,12 @@ Pane {
          readonly property bool styled:modelData.runs.some(r=>r.bold||r.italic||r.strike||r.code)
          Layout.fillWidth:true;Layout.fillHeight:true;Layout.preferredWidth:1;Layout.minimumWidth:0
          implicitHeight:content.implicitHeight+12
-         color:modelData.header?"#E3F4F5":"transparent"
+         color:modelData.header?root.headerTint:"transparent"
          Label{
           id:content
           objectName:"cell_"+block.index+"_"+cell.index
           anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:6
-          wrapMode:Text.WrapAnywhere
+          wrapMode:Text.Wrap
           font.bold:cell.modelData.header
           text:cell.styled?root.styledRuns([{text:cell.prefix}].concat(cell.modelData.runs)):cell.prefix+cell.modelData.value
           textFormat:cell.styled?Text.RichText:Text.PlainText
@@ -130,7 +184,7 @@ Pane {
          }
          Rectangle{
           visible:table.wide||cell.modelData.column===table.headers.length-1
-          anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;height:1;color:"#D2D2D2"
+          anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;height:1;color:root.line
          }
         }
        }
@@ -141,7 +195,7 @@ Pane {
         delegate:ColumnLayout{
          required property var modelData
          Layout.fillWidth:true
-         Label{Layout.fillWidth:true;text:modelData.label+": "+modelData.value;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText}
+         Label{Layout.fillWidth:true;text:modelData.label+": "+modelData.value;wrapMode:Text.Wrap;textFormat:Text.PlainText}
          ProgressBar{Layout.fillWidth:true;from:0;to:Math.max(1,...block.item.bars.map(b=>b.value));value:modelData.value;Accessible.name:modelData.label}
         }
        }
@@ -151,9 +205,9 @@ Pane {
        ProgressBar{Layout.fillWidth:true;from:0;to:block.item.max;value:block.item.value;Accessible.name:block.item.title}
       }}
       Component{id:quizView;ColumnLayout{
-       Repeater{model:block.item.choices;delegate:Label{required property string modelData;required property int index;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText;text:(index+1)+". "+modelData}}
+       Repeater{model:block.item.choices;delegate:Label{required property string modelData;required property int index;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;text:(index+1)+". "+modelData}}
        CheckBox{id:reveal;objectName:"reveal_"+block.index;text:"Reveal answer"}
-       Label{visible:reveal.checked;Layout.fillWidth:true;text:"Answer: "+block.item.choices[block.item.answer]+(block.item.explanation?"\n"+block.item.explanation:"");wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText}
+       Label{visible:reveal.checked;Layout.fillWidth:true;text:"Answer: "+block.item.choices[block.item.answer]+(block.item.explanation?"\n"+block.item.explanation:"");wrapMode:Text.Wrap;textFormat:Text.PlainText}
       }}
       Component{id:layoutView;GridLayout{
        id:layoutGrid
@@ -164,8 +218,8 @@ Pane {
         delegate:ColumnLayout{
          required property var modelData
          Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0
-         Label{Layout.fillWidth:true;text:modelData.title;textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;font.bold:true}
-         Repeater{model:modelData.paragraphs;delegate:Label{required property string modelData;Layout.fillWidth:true;text:modelData;textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere}}
+         Label{Layout.fillWidth:true;text:modelData.title;textFormat:Text.PlainText;wrapMode:Text.Wrap;font.bold:true}
+         Repeater{model:modelData.paragraphs;delegate:Label{required property string modelData;Layout.fillWidth:true;text:modelData;textFormat:Text.PlainText;wrapMode:Text.Wrap}}
         }
        }
       }}
@@ -178,11 +232,11 @@ Pane {
         source:block.item.data?"data:image/png;base64,"+block.item.data:""
         Accessible.name:block.item.alt
        }
-       Label{Layout.fillWidth:true;text:block.item.alt;wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText}
-       Label{visible:!!block.item.caption;Layout.fillWidth:true;text:block.item.caption||"";wrapMode:Text.WrapAnywhere;textFormat:Text.PlainText}
+       Label{Layout.fillWidth:true;text:block.item.alt;wrapMode:Text.Wrap;textFormat:Text.PlainText}
+       Label{visible:!!block.item.caption;Layout.fillWidth:true;text:block.item.caption||"";wrapMode:Text.Wrap;textFormat:Text.PlainText}
       }}
       Component{id:calculationView;ColumnLayout{
-       Repeater{model:block.item.values;delegate:Label{required property string modelData;Layout.fillWidth:true;text:modelData;textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere}}
+       Repeater{model:block.item.values;delegate:Label{required property string modelData;Layout.fillWidth:true;text:modelData;textFormat:Text.PlainText;wrapMode:Text.Wrap}}
       }}
      }
     }

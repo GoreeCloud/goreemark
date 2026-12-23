@@ -544,6 +544,7 @@ Pane{
    DocumentView{
     Layout.fillWidth:true;Layout.fillHeight:true;Layout.preferredWidth:1;Layout.preferredHeight:1
     controller:root.controller
+    dark:false // The editor around it has light colors only.
    }
   }
  }

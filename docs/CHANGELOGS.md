@@ -3,11 +3,18 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T07:07:28+00:00 |
+| Last edited | 2026-12-23T18:40:39+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
+
+## 0.1.0-dev.41 — 2026-12-23
+- Fixed: the native viewer names notes, tips, warnings and details. Before, their text appeared without saying what it was. See [VIEWER.md](VIEWER.md).
+- Added: dark colors in the native viewer and in forms, following the desktop.
+- Changed: a slim line replaces the large colored headers. The trust statement stays in sight.
+- Fixed: text breaks between words where possible, not inside them.
+- Compatibility: the document model and the engine commands are unchanged. A host can set `dark` on `DocumentView` and `FormView`.
 
 ## 0.1.0-dev.40 — 2026-12-23
 - Added: Markdown tables are typed tables in the viewer model, with alignment and styled cells. See [VIEWER.md](VIEWER.md).
