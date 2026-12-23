@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.16 |
+| Internal document revision | rev.17 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-14T12:46:13+00:00 |
+| Last edited | 2026-12-23T07:07:28+00:00 |
 
 
 **Simple to write. Powerful to render.**
@@ -16,7 +16,7 @@ GoreeMark is a proposed open, human-readable UTF-8 document markup language and 
 
 Candidate formats: .gmd plain text and .gmdx self-contained archive. Local operation must not require an account or network. Arbitrary code execution and automatic external requests are excluded by default.
 
-Read the [objectives](docs/OBJECTIVES.md), [roadmap](docs/ROADMAP.md), and [feature register](docs/FEATURES.md).
+Read the [objectives](docs/OBJECTIVES.md), [roadmap](docs/ROADMAP.md), [implemented features](docs/IMPLEMENTED%20FEATURES.md), [planned features](docs/PLANNED%20FEATURES.md), [integrations](docs/INTEGRATIONS.md) and [change log](docs/CHANGELOGS.md).
 
 Original project source is licensed under [Apache-2.0](LICENSE). Third-party rights and dependencies will be reviewed before adoption.
 
@@ -147,3 +147,6 @@ Verify a detached OpenSSH signature on one plaintext revision record, or an orde
 
 ## dev.39 document identity and signed history in the editor
 Save a new copy with a document ID added, replaced or removed, and verify a whole signed history in the native editor. Originals are never changed. See docs/EDITOR.md.
+
+## dev.40 Markdown tables in the document model
+Plain Markdown tables now reach the native viewer and other SDK consumers as real tables with column alignment and styled cells, instead of lines of text with bars. See docs/VIEWER.md.

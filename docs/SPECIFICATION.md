@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate, not a stable specification |
-| Internal document revision | rev.18 |
+| Internal document revision | rev.19 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-14T12:46:13+00:00 |
+| Last edited | 2026-12-23T07:07:28+00:00 |
 
 ## Encoding and selection
 UTF-8, maximum 256 KiB; reject invalid UTF-8 and C0/C1 control characters except TAB, CR and LF. Preserve original bytes, including CRLF, without normalization. A first line exactly equal to `<!-- goreemark:0.1 -->` (LF/CRLF or EOF) opts into profile 0.1; any other first line beginning `<!-- goreemark:` is rejected. Otherwise interpret as CommonMark (no extensions). The marker is not rendered. Source is partitioned into ordered UTF-8 byte spans; a parent-linked semantic event index complements those spans. This is not yet a full typed, editable concrete syntax tree.
@@ -25,7 +25,7 @@ Readers earlier than 0.1.0-dev.37 reject a document that contains `id`, because 
 Nodes have a typed event kind, optional parent index and byte span. Parent index precedes child; spans describe parser-reported ranges and may overlap or be empty. They are not disjoint tokens. The separate source partition is contiguous, ordered and covers every original byte, including unparsed trivia, metadata and reference definitions. No-op reconstruction concatenates original slices. The library edited API accepts up to 1,024 sorted, nonoverlapping body replacements with original byte offsets and exact expected text; duplicate start offsets, stale content, split UTF-8 and header modifications fail. It produces a new validated string, never writes the source; profile and header must remain unchanged. Intermediate and final output lengths must remain bounded. Caller owns file revision checks, persistence and conflict resolution. No concurrent-file editing or complete visual editor.
 
 ## Syntax
-Baseline is the CommonMark parser with the extension profile enabling GFM-style tables, strikethrough and task markers. Double underscores remain bold. No claim of full CommonMark/GFM conformance until corpus tests. Extension components intentionally use fenced code blocks, not ambiguous nested triple-colon blocks. Without opt-in they remain ordinary code blocks. Parser-defined fence rules apply, including EOF termination and nesting inside Markdown containers. A longer ordinary fence protects examples.
+Baseline is the CommonMark parser with the extension profile enabling GFM-style tables, strikethrough and task markers. Double underscores remain bold. No claim of full CommonMark/GFM conformance until corpus tests. Native viewer models return Markdown tables as typed tables with at most 8192 cells per document; see VIEWER.md. Extension components intentionally use fenced code blocks, not ambiguous nested triple-colon blocks. Without opt-in they remain ordinary code blocks. Parser-defined fence rules apply, including EOF termination and nesting inside Markdown containers. A longer ordinary fence protects examples.
 
 Exact recognized info strings:
 - gmd:callout note

@@ -1,5 +1,12 @@
 # Native structured document viewer — experimental dev.12
 
+| Document control | Value |
+| --- | --- |
+| Status | Development candidate; not released |
+| Internal document revision | rev.1 |
+| External document version | 0.1.0 (draft) |
+| Last edited | 2026-12-23T07:14:48+00:00 |
+
 The existing Qt Quick 6.12.0 executable supports five explicit viewer modes. Each uses one immutable admitted document snapshot, a typed data-only presentation model and independently retained in-memory form sessions. No authored QML, browser, external URL resolution, persistent form state or document writes.
 
 ## Run with a trusted absolute engine and document path
@@ -14,7 +21,7 @@ The first two modes do not authenticate the sender. Signed mode requires exact S
 
 ## Model and interaction
 
-Source-order headings, text, code, lists and basic Markdown table rows are flattened to literal text; bold, italic, strike-through and inline code now use typed runs, including nested emphasis; semantic list hierarchy and full inline fidelity remain incomplete. Declarative table rows are displayed as labeled values, bar charts/progress use native progress bars, quiz disclosure is local, layouts use responsive GridLayout, package images use only the normalized PNG data produced by the core, standalone images use alt/caption fallback. Callouts/details and calculations are literal display, not full rich formatting. No author URL is emitted for navigation or image source. Four-track layout is currently capped at three native columns. Rich native editor, print, complete responsive/accessibility qualification and persistent quiz state remain open.
+Source-order headings, text, code and lists are flattened to literal text; Markdown tables are typed tables since dev.40; bold, italic, strike-through and inline code now use typed runs, including nested emphasis; semantic list hierarchy and full inline fidelity remain incomplete. Declarative table rows are displayed as labeled values, bar charts/progress use native progress bars, quiz disclosure is local, layouts use responsive GridLayout, package images use only the normalized PNG data produced by the core, standalone images use alt/caption fallback. Callouts/details and calculations are literal display, not full rich formatting. No author URL is emitted for navigation or image source. Four-track layout is currently capped at three native columns. Rich native editor, print, complete responsive/accessibility qualification and persistent quiz state remain open.
 
 The five viewer-host, viewer-package-host, viewer-auth-host, viewer-decrypt-host and viewer-decrypt-auth-host commands extend host protocol v1 with initial document model and trust label. Each block has kind and typed fields; document includes profile, blocks and form_count. Model limit 2048 blocks, 4 MiB response including JSON line terminator (model serialized limit 4 MiB), 2 MiB aggregate normalized base64 image data. Existing parser, package and PNG limits apply. Commands select with one-based index (zero returns to document), set/show/reset apply only to selected form, quit closes. Sessions are independent, same snapshot, preserved across navigation; errors preserve previous state. No form available is a valid document state. Existing form-host protocol unchanged.
 
@@ -34,3 +41,20 @@ goreemark-form-host /absolute/engine viewer-decrypt-auth-host /absolute/document
 Encrypted viewer modes reuse the CLI private regular-file check and bounded age decryption, fully authenticate ciphertext and validate canonical GMDX before emitting any model. Signed encrypted mode additionally verifies the exact decrypted archive with the independently trusted signer and never falls back. The trust header distinguishes sender-unverified decryption from signer authentication. No plaintext file is created by the viewer; decrypted data exists in process and UI memory. Zeroizing input buffers do not guarantee erasure of other copies, swap, crash dumps or screenshot content. Identity paths must be trusted absolute regular paths; Unix permissions exclude group/other access, existing TOCTOU and non-Unix ACL limitations remain. No production keys or documents used. Classic X25519, not post-quantum; key lifecycle and platform privacy/security integration remain open.
 
 Local Qt 6.12.0 viewer suite passed against encrypted and signed-encrypted synthetic fixtures (3+3 including setup/cleanup), form suite 5 passed, actual signed-encrypted executable startup passed and screenshot inspected. Independent encrypted viewer check covers exact model equality and session changes, wrong identity, missing signature, changed/truncated/appended ciphertext, permissive identity and signed replacement denial before stdout. No native error-screen denial test, hosted Qt, full accessibility, editing or production qualification. See tools/check_encrypted_viewer.py.
+
+## dev.40: Markdown tables
+
+A Markdown table becomes one block with the same fields as a declared `gmd:table`, so existing readers of `table` blocks can show it:
+
+| Field | Content |
+| --- | --- |
+| `kind` | `table` |
+| `title` | Empty string. Markdown tables have no title |
+| `headers` | One plain-text string per column. A header can be empty |
+| `rows` | Body rows, each with exactly one string per column. Can be empty |
+| `align` | Per column: `none`, `left`, `center` or `right` |
+| `header_runs`, `row_runs` | The same cells as typed runs, in the form that text blocks use |
+
+`align`, `header_runs` and `row_runs` are absent on declared tables, so readers must treat them as optional. The runs of a cell always join to its plain text. Short rows are padded with empty cells and extra cells are dropped, following GitHub tables. A model holds at most 8192 Markdown table cells, because padding could otherwise turn a small file into a very large table. The 8192 run limit still covers the whole document. Links stay plain labels and images stay their description.
+
+The native viewer shows both kinds of table as a grid when each column has at least 110 pixels, and otherwise as values labeled with their header. The accessible name of a value includes its header in both layouts. Row and column navigation for screen readers is not implemented.

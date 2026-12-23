@@ -1,0 +1,29 @@
+# GoreeMark — Implemented features
+
+| Document control | Value |
+| --- | --- |
+| Status | Development candidate; not released |
+| Internal document revision | rev.1 |
+| External document version | 0.1.0 (draft) |
+| Last edited | 2026-12-23T07:07:28+00:00 |
+
+Implemented means present in this repository with automated tests on synthetic files. It does not mean released, installed or independently reviewed. [FEATURES.md](FEATURES.md) has the history by version.
+
+| Capability | Where it runs | Tests | Details |
+| --- | --- | --- | --- |
+| Parsing, validation, source-preserving structure and inert HTML | Rust library and command line | Rust, CommonMark comparison | [SPECIFICATION.md](SPECIFICATION.md) |
+| Calculations, tables, charts, progress, quizzes, layouts and forms | Library, command line, native viewer | Rust, Python, Qt | [SPECIFICATION.md](SPECIFICATION.md) |
+| Markdown tables with alignment and styled cells | Library, native viewer | Rust, Python, Qt | [VIEWER.md](VIEWER.md) |
+| `.gmdx` packages with PNG images | Library, command line, native viewer | Rust, Python, Qt | [PACKAGE.md](PACKAGE.md) |
+| Signatures with OpenSSH keys | Library, command line, native viewer | Rust, Python, Qt | [AUTHENTICATION.md](AUTHENTICATION.md) |
+| Encryption with age | Library, command line, native viewer | Rust, Python, Qt | [CONFIDENTIALITY.md](CONFIDENTIALITY.md) |
+| Native editor, recovery, guarded saving, history, catalogs and document identity | Linux only | Python, Qt | [EDITOR.md](EDITOR.md) |
+| Markdown import and export for the compatible subset | Command line | Rust, Python | [ADOPTION.md](ADOPTION.md) |
+
+## Platforms
+- **Linux x86_64:** library, command line, viewer and editor, tested locally and in hosted CI with Qt 6.12.0.
+- **Android:** this repository has no Android application. GoreeCloud Viewer builds the library for Android; its own repository holds that evidence.
+- **Windows, macOS and web:** not tested.
+
+## Known limits
+Full CommonMark and GitHub Markdown conformance is not claimed. Lists have no semantic structure in the native viewer. Screen-reader use, power loss, unusual storage and hostile files have not been fully qualified.

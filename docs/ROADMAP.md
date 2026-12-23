@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.19 |
+| Internal document revision | rev.20 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-14T12:46:13+00:00 |
+| Last edited | 2026-12-23T07:07:28+00:00 |
 
 
 Planning milestones, not release dates:
@@ -133,3 +133,6 @@ Verify a detached OpenSSH signature on one plaintext revision record, or an orde
 
 ## dev.39 document identity and signed history in the editor
 Save a new copy with a document ID added, replaced or removed, and verify a whole signed history in the native editor. Originals are never changed. See docs/EDITOR.md.
+
+## dev.40 Markdown tables in the document model
+Plain Markdown tables now reach the native viewer and other SDK consumers as real tables with column alignment and styled cells, instead of lines of text with bars. See docs/VIEWER.md.
