@@ -6,5 +6,6 @@ GenericName=Document Editor
 Comment=Edit GoreeMark documents on this computer
 Exec=goreemark-editor
 Icon=com.goreecloud.goreemark
+StartupWMClass=GoreeMark Editor
 Terminal=false
 Categories=Office;

@@ -17,7 +17,7 @@ Pane{
  readonly property color problem:dark?"#FFB4AB":"#B3261E"
  padding:24
  background:Rectangle{color:root.canvas}
- function choose(){if(!launcher.busy)picker.open()}
+ function choose(){if(!launcher.busy){launcher.dismiss();picker.open()}}
  Shortcut{sequences:[StandardKey.Open];onActivated:root.choose()}
  FileDialog{id:picker;objectName:"startPicker";title:"Open a document";fileMode:FileDialog.OpenFile;nameFilters:root.filters;onAccepted:root.launcher.open(selectedFile)}
  ScrollView{
@@ -31,7 +31,9 @@ Pane{
     Layout.fillWidth:true;Layout.maximumWidth:440;Layout.alignment:Qt.AlignHCenter
     Image{objectName:"startIcon";source:"qrc:/goreemark/com.goreecloud.goreemark.svg";sourceSize:Qt.size(96,96);Layout.preferredWidth:96;Layout.preferredHeight:96;Accessible.ignored:true}
     Label{objectName:"startHeading";text:root.heading;font.pixelSize:28;font.weight:Font.DemiBold;color:root.ink;wrapMode:Text.Wrap;Layout.fillWidth:true;Accessible.role:Accessible.Heading;Accessible.name:text}
-    Label{objectName:"startExplanation";text:root.explanation;font.pixelSize:16;color:root.soft;wrapMode:Text.Wrap;Layout.fillWidth:true}
+    // A refused file replaces the explanation, so the message is in sight in a small window too.
+    Label{objectName:"startProblem";visible:text!=="";text:root.launcher.problem;color:root.problem;font.pixelSize:16;wrapMode:Text.Wrap;textFormat:Text.PlainText;Layout.fillWidth:true;Accessible.role:Accessible.AlertMessage;Accessible.name:text}
+    Label{objectName:"startExplanation";visible:root.launcher.problem==="";text:root.explanation;font.pixelSize:16;color:root.soft;wrapMode:Text.Wrap;Layout.fillWidth:true}
     Button{
      id:openButton;objectName:"startOpen";focus:true
      text:root.launcher.busy?"Opening…":"Open a document…"
@@ -46,7 +48,6 @@ Pane{
      Keys.onReturnPressed:root.choose()
      Keys.onEnterPressed:root.choose()
     }
-    Label{objectName:"startProblem";visible:text!=="";text:root.launcher.problem;color:root.problem;font.pixelSize:16;wrapMode:Text.Wrap;textFormat:Text.PlainText;Layout.fillWidth:true;Accessible.role:Accessible.AlertMessage;Accessible.name:text}
    }
   }
  }

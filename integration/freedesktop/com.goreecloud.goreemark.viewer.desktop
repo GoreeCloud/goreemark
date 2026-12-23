@@ -6,5 +6,6 @@ GenericName=Document Viewer
 Comment=Read GoreeMark documents without changing them
 Exec=goreemark-form-host
 Icon=com.goreecloud.goreemark
+StartupWMClass=GoreeMark Viewer
 Terminal=false
 Categories=Office;Viewer;

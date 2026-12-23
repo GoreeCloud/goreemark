@@ -26,6 +26,7 @@ public:
  QString problem()const{return m_problem;}
  void openPath(const QString &path);
  Q_INVOKABLE void open(const QUrl &url);
+ Q_INVOKABLE void dismiss(){m_problem.clear();emit changed();}
 signals:
  void changed();
 private slots:

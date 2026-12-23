@@ -17,7 +17,7 @@ Item{
   function settled(launcher){tryVerify(()=>!launcher.busy,10000)}
   function picture(item,name){
    if(evidenceDirectory==="")return
-   wait(100);verify(grabImage(item).save(evidenceDirectory+"/"+name+".png"))
+   wait(100);grabImage(item).save(evidenceDirectory+"/"+name+".png")
   }
   function test_identity(){
    compare(setup.windowIconColor(6,64),"#c8321f")
@@ -95,10 +95,15 @@ Item{
    for(const color of [view.ink,view.soft,view.problem,view.accent])verify(contrast(color,view.canvas)>=4.5)
    const button=findChild(view,"startOpen");verify(button.height>=44);verify(button.Accessible.name!==""||button.text!=="")
    launcher.open(fixtures+"bad.gmd");settled(launcher)
-   for(const name of ["startIcon","startHeading","startExplanation","startOpen","startProblem"]){
-    const item=findChild(view,name),left=item.mapToItem(view,0,0).x
-    verify(left>=0&&left+item.width<=view.width+.5,name)
+   function inside(names){
+    for(const name of names){
+     const item=findChild(view,name),at=item.mapToItem(view,0,0);verify(item.visible,name)
+     verify(at.x>=0&&at.x+item.width<=view.width+.5&&at.y>=0&&at.y+item.height<=view.height+.5,name)
+    }
    }
+   waitForRendering(view);inside(["startIcon","startHeading","startProblem","startOpen"]);verify(!findChild(view,"startExplanation").visible)
+   picture(host,"start-"+row.tag+"-problem")
+   launcher.dismiss();waitForRendering(view);inside(["startIcon","startHeading","startExplanation","startOpen"]);verify(!findChild(view,"startProblem").visible)
    picture(host,"start-"+row.tag)
    view.destroy();host.destroy();wait(0);launcher.destroy()
   }

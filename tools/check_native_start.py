@@ -20,7 +20,8 @@ def out(*args, **kw):
 
 def window(title):
     for line in out("xwininfo", "-root", "-tree").decode(errors="replace").splitlines():
-        found = re.match(rf'\s*(0x[0-9a-f]+) "{re.escape(title)}"', line)
+        # Qt also makes a small window with the same title but without a class.
+        found = re.match(rf'\s*(0x[0-9a-f]+) "{re.escape(title)}": \("', line)
         if found:
             return found[1]
 
@@ -57,7 +58,7 @@ def installed(prefix, documents):
         entry = f"com.goreecloud.goreemark.{part}"
         for args, child in (((), None), ((documents / "good.gmd",), engine if part == "viewer" else None), ((documents / "bad.gmd",), None)):
             seen = started(program, title, *args, engine=child)
-            assert entry in seen and "Icon" in seen, seen
+            assert entry in seen and "Icon" in seen and f'"{binary}", "{title}"' in seen, seen
             print(part, "started", "with " + args[0].name if args else "from the menu", "|", seen.splitlines()[0])
         assert subprocess.run([str(program), "a", "b", "c", "d", "e", "f", "g", "h"], capture_output=True, timeout=20).returncode == 2
 
@@ -108,11 +109,11 @@ def main():
             entry.optionxform = str
             entry.read(path)
             entry = entry["Desktop Entry"]
-            assert (entry["Exec"], entry["Name"], entry["Icon"]) == (binary, title, pathlib.Path(icon).stem)
+            assert (entry["Exec"], entry["Name"], entry["StartupWMClass"], entry["Icon"]) == (binary, title, title, pathlib.Path(icon).stem)
             # Taking over file types is a separate acceptance gate. See docs/FORMAT-DISCOVERY.md.
             assert "MimeType" not in entry and "NoDisplay" not in entry
         shown = {**clean, "LD_LIBRARY_PATH": str(qt), "HOME": str(p), "XDG_CONFIG_HOME": str(p / "config"), "XDG_CACHE_HOME": str(p / "cache")}
-        r = subprocess.run(["xvfb-run", "-a", sys.executable, "-B", __file__, "--installed", str(prefix), str(docs)], env=shown, timeout=240)
+        r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -noreset", sys.executable, "-B", __file__, "--installed", str(prefix), str(docs)], env=shown, timeout=240)
         assert r.returncode == 0
         assert {f: f.read_bytes() for f in docs.iterdir() if f.is_file()} == before
     print("Icon, start screens and menu entries passed; documents unchanged, nothing installed outside the temporary directory")

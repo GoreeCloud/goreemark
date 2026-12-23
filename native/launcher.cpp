@@ -45,6 +45,7 @@ void Launcher::check(){
  const auto error=m_pending->property("error").toString();
  if(error.isEmpty())return;
  m_pending->disconnect(this);m_pending->deleteLater();m_pending.clear();
- refuse(QStringLiteral("“%1” could not be opened. It may be damaged or not a GoreeMark document. (%2)").arg(m_name,error));
+ refuse((error.contains(QStringLiteral("timed out"))?QStringLiteral("“%1” took too long to open. Try again.")
+  :QStringLiteral("“%1” could not be opened. It may be damaged or not a GoreeMark document.")).arg(m_name));
 }
 void Launcher::refuse(const QString &why){m_problem=why;emit changed();}
