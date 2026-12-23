@@ -15,6 +15,7 @@ class EditorController final:public QObject{
  Q_PROPERTY(int selected READ selected CONSTANT)
  Q_PROPERTY(bool ready READ ready CONSTANT)
  Q_PROPERTY(bool busy READ busy NOTIFY changed)
+ Q_PROPERTY(bool locked READ locked NOTIFY changed)
  Q_PROPERTY(bool openedSource READ openedSource NOTIFY opened)
  Q_PROPERTY(bool valid READ valid NOTIFY changed)
  Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
@@ -52,6 +53,8 @@ public:
  int selected()const{return 0;}
  bool ready()const{return false;} // static preview intentionally disables forms
  bool busy()const{return running;}
+ // Checking a draft never blocks typing. A newer draft is checked again afterwards.
+ bool locked()const{return running&&operation!="editor-preview";}
  bool openedSource()const{return loaded;}
  bool valid()const{return loaded&&!running&&!saveFence&&validated&&draft==verified;}
  bool dirty()const{return loaded&&(saveFence||draft!=saved);}

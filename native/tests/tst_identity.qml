@@ -16,7 +16,7 @@ Item{
    let source=findChild(window,"source"),text=source.text,path=editorController.documentPath,revision=editorController.currentRevision
    let id=editorController.documentId,named=id!==""
    let dialog=findChild(window,"identityDialog"),confirm=findChild(dialog,"confirmIdentity")
-   findChild(window,"documentIdentity").clicked()
+   findChild(window,"documentIdentity").trigger()
    tryVerify(()=>dialog.opened)
    compare(findChild(dialog,"currentIdentity").text,"Current ID: "+(named?id:"none"))
    compare(findChild(dialog,"assignIdentity").visible,!named)
@@ -45,7 +45,7 @@ Item{
    source.insert(source.length,"\nunsaved text")
    tryVerify(()=>editorController.valid&&editorController.dirty,10000)
    let draft=source.text
-   findChild(window,"documentIdentity").clicked();tryVerify(()=>dialog.opened)
+   findChild(window,"documentIdentity").trigger();tryVerify(()=>dialog.opened)
    if(named){verify(findChild(dialog,"renewIdentity").checked&&!findChild(dialog,"removeIdentity").checked);compare(dialog.change,"renew")}
    dialog.destination=local("no.gmd");verify(!confirm.enabled)
    editorController.saveIdentityCopy(local("no.gmd"),named?"renew":"assign")

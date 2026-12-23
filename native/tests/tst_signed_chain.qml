@@ -17,7 +17,7 @@ Item{
    source.insert(source.length,"\nunsaved text")
    tryVerify(()=>editorController.valid,10000)
    let draft=source.text
-   findChild(window,"revisionHistory").clicked()
+   findChild(window,"revisionHistory").trigger()
    let panel=findChild(window,"historyDialog");tryVerify(()=>panel.visible)
    findChild(panel,"verifySignedHistory").clicked()
    let dialog=findChild(window,"signedHistory");tryVerify(()=>dialog.opened)

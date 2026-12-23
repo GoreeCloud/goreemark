@@ -31,6 +31,7 @@ public slots:
  void qmlEngineAvailable(QQmlEngine *engine){
   engine->rootContext()->setContextProperty("setup",this);
   engine->rootContext()->setContextProperty("enginePath",qEnvironmentVariable("GMD_ENGINE"));
+  engine->rootContext()->setContextProperty("slowEnginePath",qEnvironmentVariable("GMD_SLOW_ENGINE"));
   engine->rootContext()->setContextProperty("fixtures",QUrl::fromLocalFile(qEnvironmentVariable("GMD_FIXTURES")+"/"));
   engine->rootContext()->setContextProperty("evidenceDirectory",qEnvironmentVariable("GMD_EVIDENCE"));
   // Main.qml reads these the way main.cpp gives them.

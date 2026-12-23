@@ -50,7 +50,7 @@ Item{
    // User can explicitly re-enable and stop without deleting old copies.
    editorController.enableAutomatic("file://"+autoDirectory,GMD_RECIPIENT,60)
    verify(editorController.automaticEnabled)
-   findChild(window,"automaticRecovery").clicked()
+   findChild(window,"automaticRecovery").trigger()
    verify(!editorController.automaticEnabled)
    verify(checkpointTest.pulseCheckpoint())
    compare(editorController.automaticCount,0)

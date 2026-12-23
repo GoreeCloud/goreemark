@@ -349,3 +349,24 @@ goreemark editor-new-save /absolute/new.gmd < draft.gmd
 - `editor-new-save`: the exclusive, synced and re-read publication of `editor-save-as`, with the same file rights (0600) and limits. `previous_revision` in the reply is the revision of the starting text.
 
 Tests: `tools/check_editor.py` for the commands, including refused drafts, taken names, links and two saves at once; `tools/check_native_start.py` for the button, keyboard, closing question, refused names and later edits. A real desktop, file chooser and screen reader are not tested.
+
+## Screen (dev.44)
+
+One toolbar holds the document name, Undo, Redo, the view, Save and More. The text gets the rest of the window, and one line at the bottom says what the editor is doing. A problem is written as “Problem:” there, so nothing depends on color.
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+S | Save (a new document) or save a copy |
+| Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
+| Ctrl+1, Ctrl+2, Ctrl+3 | Write, Both, Read |
+| F10 | More: document ID, replacing the original, earlier versions and recovery |
+
+A window narrower than 720 pixels shows either the text or the preview, and Undo and Redo move into the menu.
+
+**Typing is never held by checking.** Before dev.44 the text was read-only during each check, so a letter typed at that moment was lost. Now a newer draft is checked again afterwards. Saving, recovery and other file work still hold the text until they finish.
+
+**The preview keeps the last valid text** while a newer one is checked, and says “Updating the preview…”. The controller itself still drops the model at once, and Save stays off until the exact text is valid. A refused text has no preview.
+
+The colors come from the GoreeMark icon and follow a dark desktop, also in every dialog. The preview keeps the colors that other programs use for documents.
+
+Tests: `native/tests/tst_editor_screen.qml`, run by `tools/check_native_start.py`. They measure the room for the text at four window sizes, that every button fits, that each command is in the menu and reachable by keyboard, typing during a slow check, the preview, and contrast in light and dark (7:1 for text, 4.5:1 for smaller labels). Not covered: a real desktop, a screen reader, very large text and high-contrast themes.

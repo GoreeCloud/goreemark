@@ -87,17 +87,24 @@ def main():
         before = {f: f.read_bytes() for f in docs.iterdir() if f.is_file()}
 
         env = {**clean, "GMD_ENGINE": str(engine), "GMD_FIXTURES": str(docs), "GMD_EVIDENCE": os.environ.get("GMD_EVIDENCE", "")}
-        r = subprocess.run(["xvfb-run", "-a", str(build / "goreemark-start-tests"), "-input", str(repo / "native/tests/tst_start.qml"), "-o", "-,txt"],
-                           env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
-        text = r.stdout.decode(errors="replace")
-        totals = [line for line in text.splitlines() if line.startswith("Totals:")]
-        assert r.returncode == 0 and len(totals) == 1 and " 0 failed, 0 skipped" in totals[0], text
-        print("start screen", totals[0])
+        # An engine that answers late, to type while a draft is being checked.
+        slow = p / "slow-engine"
+        slow.write_text(f"#!/bin/sh\n/bin/sleep 0.5\nexec '{engine}' \"$@\"\n")
+        slow.chmod(0o700)
+        env["GMD_SLOW_ENGINE"] = str(slow)
+        for label, suite in (("start screen", "tst_start.qml"), ("editor screen", "tst_editor_screen.qml")):
+            r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1400x1000x24", str(build / "goreemark-start-tests"), "-input", str(repo / "native/tests" / suite), "-o", "-,txt"],
+                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
+            text = r.stdout.decode(errors="replace")
+            totals = [line for line in text.splitlines() if line.startswith("Totals:")]
+            assert r.returncode == 0 and len(totals) == 1 and " 0 failed, 0 skipped" in totals[0], text
+            print(label, totals[0])
         # The new document of the test, read back here. Its first save never replaced anything.
         saved = b"<!-- goreemark:0.1 -->\n# milk\n\nBread\n"
         assert (docs / "created.gmd").read_bytes() == saved and (docs / "created-copy.gmd").read_bytes() == saved + b"Eggs\n"
         assert (docs / "created.gmd").stat().st_mode & 0o077 == 0
-        for name in ("created.gmd", "created-copy.gmd"):
+        assert (docs / "typed.gmd").read_bytes() == b"<!-- goreemark:0.1 -->\n# abc\n"
+        for name in ("created.gmd", "created-copy.gmd", "typed.gmd"):
             (docs / name).unlink()
         assert {f: f.read_bytes() for f in docs.iterdir() if f.is_file()} == before
 

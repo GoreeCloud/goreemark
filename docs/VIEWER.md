@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T07:14:48+00:00 |
+| Last edited | 2026-12-23T22:22:31+00:00 |
 
 The existing Qt Quick 6.12.0 executable supports five explicit viewer modes. Each uses one immutable admitted document snapshot, a typed data-only presentation model and independently retained in-memory form sessions. No authored QML, browser, external URL resolution, persistent form state or document writes.
 
@@ -63,7 +63,7 @@ The native viewer shows both kinds of table as a grid when each column has at le
 
 The native viewer shows `note`, `tip`, `warning` and `details` blocks with their written name above the text and a colored rule beside it. The name carries the meaning, so nothing depends on color. The accessible name of the text starts with the same word. Text inside these blocks stays plain, as in the source. Code has a flat tint that shows where it starts and ends.
 
-`DocumentView` and `FormView` have a `dark` property that follows the desktop color scheme. A host with a fixed appearance can set it; the editor sets it to false because its own screens have light colors only. The tests measure contrast in both palettes: at least 7:1 for text, table headers and code, and at least 4.5:1 for labels, results and the trust statement.
+`DocumentView` and `FormView` have a `dark` property that follows the desktop color scheme. A host with a fixed appearance can set it; the editor sets it to match its own screen. The tests measure contrast in both palettes: at least 7:1 for text, table headers and code, and at least 4.5:1 for labels, results and the trust statement.
 
 The trust statement is one line at the top of every document and stays visible while a document or form is open.
 
