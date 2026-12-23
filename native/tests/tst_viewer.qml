@@ -78,5 +78,49 @@ Item{
    compare(reveal.checked,true)
    if(evidenceDirectory!=="")grabImage(view).save(evidenceDirectory+"/viewer-wide.png")
   }
+  function luminance(c){
+   const f=v=>v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)
+   return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b)
+  }
+  function contrast(a,b){
+   const x=luminance(a),y=luminance(b)
+   return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)
+  }
+  function test_asides_and_colors_data(){return [{tag:"light",dark:false},{tag:"dark",dark:true}]}
+  function test_asides_and_colors(data){
+   failOnWarning(/.*/);waitReady()
+   if(formController.selected>0){formController.selectForm(0);waitReady()}
+   view.dark=data.dark
+   verify((luminance(view.canvas)<.1)===data.dark)
+   const blocks=formController.documentModel.blocks
+   const expected={note:"Note",tip:"Tip",warning:"Warning",details:"Details"}
+   for(const kind in expected){
+    const i=blocks.findIndex(b=>b.kind===kind)
+    verify(i>=0,kind)
+    // The meaning is written, not only colored.
+    tryVerify(()=>findChild(view,"asideLabel_"+i)!==null)
+    const label=findChild(view,"asideLabel_"+i),body=findChild(view,"text_"+i)
+    compare(label.text,expected[kind])
+    verify(body.Accessible.name.startsWith(expected[kind]+": "))
+    verify(!body.text.endsWith("\n")&&!body.text.endsWith("<br/>"))
+    verify(contrast(label.color,view.canvas)>=4.5,kind)
+    verify(contrast(body.color,view.canvas)>=7,kind)
+   }
+   const note=findChild(view,"text_"+blocks.findIndex(b=>b.kind==="note"))
+   compare(note.text,"The library opens at nine.") // Text inside a note is plain in this profile.
+   const code=findChild(view,"text_"+blocks.findIndex(b=>b.kind==="code"))
+   compare(code.text,"val answer = 42")
+   verify(contrast(code.color,view.tint)>=7)
+   const cell=findChild(view,"cell_2_0")
+   verify(contrast(cell.color,view.headerTint)>=7)
+   verify(contrast(findChild(view,"trust").color,view.canvas)>=4.5)
+   if(evidenceDirectory!=="")grabImage(view).save(evidenceDirectory+"/viewer-"+data.tag+".png")
+   // A form opened from the document uses the same colors.
+   formController.selectForm(1);waitReady()
+   tryVerify(()=>findChild(view,"reset")!==null)
+   verify(contrast(findChild(view,"result_0").color,view.canvas)>=4.5)
+   if(evidenceDirectory!=="")grabImage(view).save(evidenceDirectory+"/form-"+data.tag+".png")
+   formController.selectForm(0);waitReady()
+  }
  }
 }

@@ -150,3 +150,6 @@ Save a new copy with a document ID added, replaced or removed, and verify a whol
 
 ## dev.40 Markdown tables in the document model
 Plain Markdown tables now reach the native viewer and other SDK consumers as real tables with column alignment and styled cells, instead of lines of text with bars. See docs/VIEWER.md.
+
+## dev.41 labels and dark colors in the native viewer
+Notes, tips, warnings and details say what they are, and documents and forms follow a dark desktop. See docs/VIEWER.md.

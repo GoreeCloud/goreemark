@@ -3,15 +3,15 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T07:07:28+00:00 |
+| Last edited | 2026-12-23T18:40:39+00:00 |
 
 Nothing in this list is implemented. Order shows priority, not a date. Work is tracked in GMD-002 in the owner's Task Projects.
 
 | Priority | Feature | Depends on | Accepted when |
 | --- | --- | --- | --- |
-| 1 | Tables and formatting parity on Android | dev.40 merged | GoreeCloud Viewer shows the same tables as desktop, tested in an emulator and on a phone |
+| 1 | Dark colors in the native editor | Flat editor layout | Every editor screen passes contrast checks in light and dark, with reviewed pictures |
 | 2 | Packages, encrypted files and signatures on Android | Key handling design for Android | The same files open or are refused exactly as on desktop |
 | 3 | Lists with real structure in the native viewer | Model addition | Nested and task lists keep their levels, with accessibility checks |
 | 4 | Signatures for encrypted records and catalogs | Signed history | Tampering, wrong keys and reordering are refused |

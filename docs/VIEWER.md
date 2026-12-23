@@ -58,3 +58,13 @@ A Markdown table becomes one block with the same fields as a declared `gmd:table
 `align`, `header_runs` and `row_runs` are absent on declared tables, so readers must treat them as optional. The runs of a cell always join to its plain text. Short rows are padded with empty cells and extra cells are dropped, following GitHub tables. A model holds at most 8192 Markdown table cells, because padding could otherwise turn a small file into a very large table. The 8192 run limit still covers the whole document. Links stay plain labels and images stay their description.
 
 The native viewer shows both kinds of table as a grid when each column has at least 110 pixels, and otherwise as values labeled with their header. The accessible name of a value includes its header in both layouts. Row and column navigation for screen readers is not implemented.
+
+## dev.41: labels and dark colors
+
+The native viewer shows `note`, `tip`, `warning` and `details` blocks with their written name above the text and a colored rule beside it. The name carries the meaning, so nothing depends on color. The accessible name of the text starts with the same word. Text inside these blocks stays plain, as in the source. Code has a flat tint that shows where it starts and ends.
+
+`DocumentView` and `FormView` have a `dark` property that follows the desktop color scheme. A host with a fixed appearance can set it; the editor sets it to false because its own screens have light colors only. The tests measure contrast in both palettes: at least 7:1 for text, table headers and code, and at least 4.5:1 for labels, results and the trust statement.
+
+The trust statement is one line at the top of every document and stays visible while a document or form is open.
+
+Not covered: high-contrast themes, a screen reader session, and very large text.

@@ -49,6 +49,26 @@ alt: Synthetic pixel
 caption: Example
 ```
 
+```gmd:callout note
+The library opens at nine.
+```
+
+```gmd:callout tip
+Read a little each day.
+```
+
+```gmd:callout warning
+Keep a local copy.
+```
+
+```gmd:details
+More detail.
+```
+
+```kotlin
+val answer = 42
+```
+
 ```gmd:form
 title: First
 input integer x | Quantity | 0 | 10 | 2
