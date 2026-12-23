@@ -87,12 +87,14 @@ Item{
   }
   function test_look_data(){return [
    {tag:"light",dark:false,width:760,height:640},{tag:"dark",dark:true,width:760,height:640},
-   {tag:"light-narrow",dark:false,width:320,height:360},{tag:"dark-narrow",dark:true,width:320,height:360}]}
+   {tag:"light-narrow",dark:false,width:320,height:360},{tag:"dark-narrow",dark:true,width:320,height:360},
+   {tag:"wide-letters",dark:false,width:320,height:360,spacing:1.6}]}
   function test_look(row){
    const launcher=setup.launcher(false,enginePath)
    const host=Qt.createQmlObject("import QtQuick;Item{width:"+row.width+";height:"+row.height+"}",test.parent)
    const view=startView.createObject(host,{launcher:launcher,dark:row.dark});verify(view)
    for(const color of [view.ink,view.soft,view.problem,view.accent])verify(contrast(color,view.canvas)>=4.5)
+   if(row.spacing)for(const name of ["startHeading","startExplanation","startProblem","startOpen"])findChild(view,name).font.letterSpacing=row.spacing
    const button=findChild(view,"startOpen");verify(button.height>=44);verify(button.Accessible.name!==""||button.text!=="")
    launcher.open(fixtures+"bad.gmd");settled(launcher)
    function inside(names){

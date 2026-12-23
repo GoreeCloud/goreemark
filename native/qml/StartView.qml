@@ -15,7 +15,9 @@ Pane{
  readonly property color soft:dark?"#A9B1B2":"#525252"
  readonly property color accent:dark?"#7FD3DE":"#00697A"
  readonly property color problem:dark?"#FFB4AB":"#B3261E"
- padding:24
+ // A short window needs its room for the message and the button.
+ readonly property bool compact:height<480
+ padding:compact?16:24
  background:Rectangle{color:root.canvas}
  function choose(){if(!launcher.busy){launcher.dismiss();picker.open()}}
  Shortcut{sequences:[StandardKey.Open];onActivated:root.choose()}
@@ -27,10 +29,10 @@ Pane{
    width:scroll.availableWidth;spacing:0
    Item{Layout.preferredHeight:Math.max(0,(scroll.availableHeight-content.implicitHeight)*.42)}
    ColumnLayout{
-    id:content;spacing:16
+    id:content;spacing:root.compact?10:16
     Layout.fillWidth:true;Layout.maximumWidth:440;Layout.alignment:Qt.AlignHCenter
-    Image{objectName:"startIcon";source:"qrc:/goreemark/com.goreecloud.goreemark.svg";sourceSize:Qt.size(96,96);Layout.preferredWidth:96;Layout.preferredHeight:96;Accessible.ignored:true}
-    Label{objectName:"startHeading";text:root.heading;font.pixelSize:28;font.weight:Font.DemiBold;color:root.ink;wrapMode:Text.Wrap;Layout.fillWidth:true;Accessible.role:Accessible.Heading;Accessible.name:text}
+    Image{objectName:"startIcon";source:"qrc:/goreemark/com.goreecloud.goreemark.svg";sourceSize:Qt.size(96,96);Layout.preferredWidth:root.compact?48:96;Layout.preferredHeight:root.compact?48:96;Accessible.ignored:true}
+    Label{objectName:"startHeading";text:root.heading;font.pixelSize:root.compact?24:28;font.weight:Font.DemiBold;color:root.ink;wrapMode:Text.Wrap;Layout.fillWidth:true;Accessible.role:Accessible.Heading;Accessible.name:text}
     // A refused file replaces the explanation, so the message is in sight in a small window too.
     Label{objectName:"startProblem";visible:text!=="";text:root.launcher.problem;color:root.problem;font.pixelSize:16;wrapMode:Text.Wrap;textFormat:Text.PlainText;Layout.fillWidth:true;Accessible.role:Accessible.AlertMessage;Accessible.name:text}
     Label{objectName:"startExplanation";visible:root.launcher.problem==="";text:root.explanation;font.pixelSize:16;color:root.soft;wrapMode:Text.Wrap;Layout.fillWidth:true}
