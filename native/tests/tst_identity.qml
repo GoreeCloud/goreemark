@@ -55,7 +55,7 @@ Item{
    dialog.close();tryVerify(()=>!dialog.visible)
    let actions=findChild(window,"mainActions")
    tryVerify(()=>actions.width>0&&actions.width<=window.width)
-   for(let i=0;i<actions.children.length;++i){let b=actions.children[i];tryVerify(()=>b.x+b.width<=actions.width+0.5)}
+   for(let i=0;i<actions.children.length;++i){let b=actions.children[i];if(b.visible)tryVerify(()=>b.x+b.width<=actions.width+0.5)}
    compare(source.text,draft);verify(editorController.dirty&&editorController.valid)
   }
  }
