@@ -26,6 +26,12 @@ with tempfile.TemporaryDirectory(prefix="gmd-catalog-") as tmp:
     info=run("editor-catalog-inspect",cat);assert info["catalog"]==catalog and not info["records_verified"]
     result=run("editor-catalog-verify",cat,digest);assert result["count"]==2 and result["records_verified"] and not result["ancestry_verified"]
     run("editor-catalog-verify",cat,"0"*64,ok=False)
+    def states(expect,digest=digest):
+        r=run("editor-catalog-states",cat,digest)
+        assert [(s["name"],s["state"]) for s in r["states"]]==expect and r["records_verified"]==all(s=="same" for _,s in expect)
+        assert r["catalog_sha256"]==digest and not r["ancestry_verified"] and not r["encrypted"]
+    states([("a.gmdrev","same"),("z.gmdrev","same")])
+    run("editor-catalog-states",cat,"0"*64,ok=False)
     run("editor-catalog-create",cat,a,ok=False);assert cat.read_bytes()==raw
     denied=p/"denied.gmdcat"
     run("editor-catalog-create",denied,a,a,ok=False)
@@ -36,9 +42,12 @@ with tempfile.TemporaryDirectory(prefix="gmd-catalog-") as tmp:
     run("editor-catalog-create",denied,foreign,ok=False)
     saved=z.read_bytes();z.unlink()
     assert run("editor-catalog-inspect",cat)["catalog"]==catalog
-    run("editor-catalog-verify",cat,digest,ok=False)
-    put(z,a.read_bytes());run("editor-catalog-verify",cat,digest,ok=False);put(z,saved)
-    z.chmod(0o644);run("editor-catalog-verify",cat,digest,ok=False);z.chmod(0o600)
+    run("editor-catalog-verify",cat,digest,ok=False);states([("a.gmdrev","same"),("z.gmdrev","missing")])
+    put(z,a.read_bytes());run("editor-catalog-verify",cat,digest,ok=False);states([("a.gmdrev","same"),("z.gmdrev","changed")])
+    put(z,b"damaged");states([("a.gmdrev","same"),("z.gmdrev","unreadable")]);z.unlink()
+    z.symlink_to(a);states([("a.gmdrev","same"),("z.gmdrev","unreadable")]);z.unlink();put(z,saved)
+    z.chmod(0o644);run("editor-catalog-verify",cat,digest,ok=False);states([("a.gmdrev","same"),("z.gmdrev","unreadable")]);z.chmod(0o600)
+    states([("a.gmdrev","same"),("z.gmdrev","same")])
     link=p/"link.gmdrev";link.symlink_to(a);run("editor-catalog-create",denied,link,ok=False);link.unlink()
     os.link(a,link);run("editor-catalog-create",denied,a,ok=False);link.unlink()
     cat.chmod(0o644);run("editor-catalog-inspect",cat,ok=False);cat.chmod(0o600)

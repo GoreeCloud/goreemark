@@ -162,3 +162,6 @@ The Linux editor can start a new document. It has no file until the first save, 
 
 ## dev.44 a clear editor screen
 The Linux editor gives the text most of the window, with one toolbar, a command menu, three views and dark colors. Letters typed during a check are no longer lost. See docs/EDITOR.md.
+
+## dev.45 panels in plain words
+Saved versions, lists, recovery and document details open beside the text in the Linux editor. Checking a list says which version changed or is missing. See docs/EDITOR.md.

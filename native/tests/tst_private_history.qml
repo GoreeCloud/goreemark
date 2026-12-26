@@ -20,7 +20,7 @@ Item{
    snapshot.open();tryVerify(()=>snapshot.visible)
    findChild(snapshot,"revisionRecipients").text=GMD_RECIPIENT
    findChild(snapshot,"confirmEncryptedSnapshot").clicked()
-   tryVerify(()=>!editorController.busy&&editorController.status.includes("Encrypted revision snapshot verified"),10000)
+   tryVerify(()=>!editorController.busy&&editorController.status.includes("Locked version saved"),10000)
    verify(editorController.dirty);verify(editorController.valid)
    findChild(window,"revisionHistory").trigger()
    let dialog=findChild(window,"historyDialog")
@@ -51,10 +51,10 @@ Item{
    verify(findChild(rows.itemAt(0),"diffText").text.includes("# Original"))
    action.mode="export";action.record="file://"+GMD_PRIVATE_EXPORT
    action.open();tryVerify(()=>action.visible)
-   verify(action.title.includes("unencrypted"))
+   verify(action.title.includes("unlocked"))
    action.leftIdentity="file://"+GMD_IDENTITY
    findChild(action,"confirmProtectedAction").clicked()
-   tryVerify(()=>!editorController.busy&&editorController.historyNotice.includes("Plaintext export verified"),10000)
+   tryVerify(()=>!editorController.busy&&editorController.historyNotice.includes("anyone can read"),10000)
    compare(source.text,draft);verify(editorController.dirty);verify(editorController.valid)
    editorController.exportEncryptedRevisionPlaintext("file://"+GMD_PRIVATE_EXPORT,"file://"+GMD_IDENTITY)
    tryVerify(()=>!editorController.busy&&editorController.historyNotice.includes("not confirmed"),10000)

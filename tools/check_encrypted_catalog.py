@@ -39,6 +39,13 @@ with tempfile.TemporaryDirectory(prefix="gmd-encrypted-catalog-") as tmp:
         return run("editor-catalog-verify-encrypted",path,expected,catalog_key,record_key,ok=ok)
     assert inspect()["catalog"]==catalog and not inspect()["records_verified"]
     assert verify()["records_verified"] and not verify()["ancestry_verified"]
+    def states(expect,record_key=rid):
+        r=run("editor-catalog-states-encrypted",cat,digest,cid,record_key)
+        assert [s["state"] for s in r["states"]]==expect and [s["name"] for s in r["states"]]==["a.gmdrev.age","z.gmdrev.age"],r
+        assert r["records_verified"]==all(s=="same" for s in expect) and r["encrypted"] and not r["ancestry_verified"]
+    states(["same","same"]);states(["unreadable","unreadable"],record_key=cid)
+    run("editor-catalog-states-encrypted",cat,digest,wrong,rid,ok=False)
+    run("editor-catalog-states-encrypted",cat,"0"*64,cid,rid,ok=False)
     inspect(identity=rid,ok=False);verify(catalog_key=wrong,ok=False);verify(record_key=cid,ok=False)
     verify(expected="0"*64,ok=False)
     wrong.chmod(0o644);inspect(identity=wrong,ok=False);wrong.chmod(0o600)
@@ -50,9 +57,9 @@ with tempfile.TemporaryDirectory(prefix="gmd-encrypted-catalog-") as tmp:
     plain=p/"plaintext.gmdrev";run("editor-revision-snapshot",src,sha(base),plain,data=base.replace(b"\r\n",b"\n"))
     create(plain);create(a,output=p/"unsafe.gmdcat")
     saved=z.read_bytes();z.unlink()
-    assert inspect()["catalog"]==catalog;verify(ok=False)
-    put(z,a.read_bytes());verify(ok=False);put(z,saved)
-    z.chmod(0o644);verify(ok=False);z.chmod(0o600)
+    assert inspect()["catalog"]==catalog;verify(ok=False);states(["same","missing"])
+    put(z,a.read_bytes());verify(ok=False);states(["same","changed"]);put(z,saved)
+    z.chmod(0o644);verify(ok=False);states(["same","unreadable"]);z.chmod(0o600)
     link=p/"link.gmdrev.age";link.symlink_to(a);create(link);link.unlink()
     os.link(a,link);create(a);link.unlink()
     # independent age output admitted in the other direction, with exact canonical bytes

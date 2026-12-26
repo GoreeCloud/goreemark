@@ -359,14 +359,34 @@ One toolbar holds the document name, Undo, Redo, the view, Save and More. The te
 | Ctrl+S | Save (a new document) or save a copy |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Write, Both, Read |
-| F10 | More: document ID, replacing the original, earlier versions and recovery |
+| F10 | More: saved versions, recovery, document details and saving over the original |
+| Esc | Close the panel, or go back one page (dev.45) |
 
 A window narrower than 720 pixels shows either the text or the preview, and Undo and Redo move into the menu.
 
 **Typing is never held by checking.** Before dev.44 the text was read-only during each check, so a letter typed at that moment was lost. Now a newer draft is checked again afterwards. Saving, recovery and other file work still hold the text until they finish.
 
-**The preview keeps the last valid text** while a newer one is checked, and says “Updating the preview…”. The controller itself still drops the model at once, and Save stays off until the exact text is valid. A refused text has no preview.
+**The preview keeps the last valid text** while a newer one is checked, and says “Preview, updating…”. The controller itself still drops the model at once, and Save stays off until the exact text is valid. A refused text has no preview.
 
-The colors come from the GoreeMark icon and follow a dark desktop, also in every dialog. The preview keeps the colors that other programs use for documents.
+The colors come from the GoreeMark icon and follow a dark desktop, also in every panel and question. The preview keeps the colors that other programs use for documents.
 
 Tests: `native/tests/tst_editor_screen.qml`, run by `tools/check_native_start.py`. They measure the room for the text at four window sizes, that every button fits, that each command is in the menu and reachable by keyboard, typing during a slow check, the preview, and contrast in light and dark (7:1 for text, 4.5:1 for smaller labels). Not covered: a real desktop, a screen reader, very large text and high-contrast themes.
+
+## Panels (dev.45)
+
+More opens one panel at a time beside the text, so the text stays in view and can be edited. In a window narrower than 720 pixels the panel takes the place of the text. Older sections of this page use the earlier names; this table says where each command is now.
+
+| In More | What is there | Earlier name |
+| --- | --- | --- |
+| Saved versions | Save, open, compare and bring back a version; check who signed; lists | Revision history, catalogs, signed history |
+| Recovery | Copies while you write, a copy now, bring back a copy, “Was a save cut short?” | Automatic, plain and encrypted recovery, interrupted save |
+| Document details | Name, folder, line endings and ID; a copy with a new ID or without one | Document ID |
+| Save over the original | Replaces the original and keeps a backup | Experimental replace original |
+
+The words changed, the rules did not. Every action has the same checks and limits as before, a result is called checked only after the engine confirmed it, and key files are chosen again for each action. Digests and exact file states are under “Technical details”.
+
+**Lists.** `editor-catalog-states` and `editor-catalog-states-encrypted` take the same arguments as `editor-catalog-verify` and `editor-catalog-verify-encrypted`. They report each version as `same`, `changed`, `missing` or `unreadable`, and `records_verified` is true only when all are `same`. A wrong list, digest or list key is still an error without a result. A list proves that files are unchanged since it was made. It does not prove who made them.
+
+**Save over the original** suggests free names beside the document for the backup and the safety note. Nothing is written until the folder is confirmed and the button is pressed, and an existing file is never replaced by either.
+
+Tests: `native/tests/tst_editor_screen.qml` opens each panel at five window sizes and colors with real versions, signatures, a changed list and a save that was cut short. It checks that every button and text fits, contrast, Escape, and that closing a panel forgets keys and results. The flows with keys run in `tools/check_native_editor.py`. Not covered: a real desktop, a screen reader, very large text and high-contrast themes.

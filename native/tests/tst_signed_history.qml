@@ -37,14 +37,14 @@ Item{
    findChild(dialog,"verifySignedRevision").clicked();tryVerify(()=>ask.visible)
    ask.record=local(GMD_SIGNED_RECORD);ask.signature=local(GMD_SIGNATURE);ask.trustedKey=local(GMD_TRUSTED_KEY)
    confirm.clicked()
-   settled("Signature verified with the key you selected")
+   settled("signature matches the key you chose")
    verify(editorController.history.signature_verified)
    verify(details.text.includes("Signature: verified · signer SHA256:"))
    let revision=editorController.history.revision
 
    // an ordinary inspection of the same record must not inherit the verified state
    editorController.inspectRevision(local(GMD_SIGNED_RECORD))
-   settled("not authenticated")
+   settled("is not checked")
    compare(editorController.history.revision,revision)
    verify(!editorController.history.signature_verified&&details.text.includes("Signature: not checked"))
 

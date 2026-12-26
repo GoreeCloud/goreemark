@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.5 |
+| Internal document revision | rev.6 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T22:22:31+00:00 |
+| Last edited | 2026-12-26T10:35:00+00:00 |
 
 Implemented means present in this repository with automated tests on synthetic files. It does not mean released, installed or independently reviewed. [FEATURES.md](FEATURES.md) has the history by version.
 
@@ -15,6 +15,7 @@ Implemented means present in this repository with automated tests on synthetic f
 | Calculations, tables, charts, progress, quizzes, layouts and forms | Library, command line, native viewer | Rust, Python, Qt | [SPECIFICATION.md](SPECIFICATION.md) |
 | Markdown tables with alignment and styled cells | Library, native viewer | Rust, Python, Qt | [VIEWER.md](VIEWER.md) |
 | Labeled notes, tips, warnings and details; light and dark colors | Native viewer | Qt | [VIEWER.md](VIEWER.md) |
+| Panels beside the text for versions, lists, recovery and document details; which version in a list changed | Native editor, command line | Rust, Qt | [EDITOR.md](EDITOR.md#panels-dev45) |
 | Slim toolbar, Write, Both and Read views, command menu, light and dark colors | Native editor | Qt | [EDITOR.md](EDITOR.md#screen-dev44) |
 | Approved icon, application menu entries and a start screen | Native viewer, native editor | Python, Qt | [HOST.md](HOST.md#icon-and-start-screen-dev42) |
 | `.gmdx` packages with PNG images | Library, command line, native viewer | Rust, Python, Qt | [PACKAGE.md](PACKAGE.md) |

@@ -18,7 +18,7 @@ foreach(target goreemark-form-host goreemark-form-host-tests)
 endforeach()
 
 qt_add_executable(goreemark-editor editor_main.cpp launcher.cpp launcher.h editorcontroller.cpp editorcontroller.h)
-qt_add_resources(goreemark-editor editor_ui PREFIX "/" FILES qml/EditorMain.qml qml/StartView.qml qml/EditorView.qml qml/DocumentView.qml qml/FormView.qml)
+qt_add_resources(goreemark-editor editor_ui PREFIX "/" FILES qml/EditorMain.qml qml/StartView.qml qml/EditorView.qml qml/Ask.qml qml/Choices.qml qml/CutShortPanel.qml qml/DetailsPanel.qml qml/Fact.qml qml/KeysField.qml qml/ListsPanel.qml qml/MakeListPanel.qml qml/Mark.qml qml/NextRow.qml qml/Notice.qml qml/Panel.qml qml/Pick.qml qml/Press.qml qml/RecoveryPanel.qml qml/RoundPress.qml qml/Section.qml qml/SignedPanel.qml qml/Technical.qml qml/TextPress.qml qml/Tick.qml qml/Toggle.qml qml/VersionsPanel.qml qml/Words.qml qml/DocumentView.qml qml/FormView.qml)
 target_link_libraries(goreemark-editor PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 qt_add_executable(goreemark-editor-tests tests/editor_setup.cpp editorcontroller.cpp editorcontroller.h)
 target_include_directories(goreemark-editor-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

@@ -17,34 +17,34 @@ Item{
    source.insert(source.length,"\nUnsaved text\n")
    tryVerify(()=>editorController.valid,10000)
    let draft=source.text
-   findChild(window,"revisionCatalogs").trigger()
+   findChild(window,"revisionCatalogs").clicked()
    let dialog=findChild(window,"catalogDialog")
    tryVerify(()=>dialog.visible)
    let plainVerify=findChild(dialog,"verifyCatalog")
    let sealedVerify=findChild(dialog,"verifyEncryptedCatalog")
-   verify(plainVerify.visible&&!sealedVerify.visible&&!sealedVerify.enabled)
+   verify(!plainVerify.enabled&&!sealedVerify.visible&&!sealedVerify.enabled)
 
    // creation stays disabled until every explicit input is present; cancel clears all of them
-   let create=findChild(window,"encryptedCatalogCreate")
-   let confirm=findChild(create,"confirmEncryptedCatalogCreate")
+   let create=findChild(window,"catalogCreate")
+   let confirm=findChild(create,"confirmCatalogCreate")
    let recipient=findChild(create,"catalogRecipient")
-   findChild(dialog,"createEncryptedCatalog").clicked()
+   findChild(dialog,"createCatalog").clicked()
    tryVerify(()=>create.visible)
    verify(!confirm.enabled)
    create.records=[local(GMD_ECAT_Z),local(GMD_ECAT_A)];verify(!confirm.enabled)
    create.destination=local(GMD_ECAT_NEW);verify(!confirm.enabled)
    create.recordIdentity=local(GMD_ECAT_RECORD_KEY);verify(!confirm.enabled)
    recipient.text=GMD_ECAT_RECIPIENT;verify(confirm.enabled)
-   create.reject();tryVerify(()=>!create.visible)
+   create.close();tryVerify(()=>!create.visible)
    compare(create.records.length,0);compare(create.recordIdentity.toString(),"");compare(create.destination.toString(),"");compare(recipient.text,"")
    verify(!editorController.busy);compare(editorController.catalogNotice,"")
 
-   findChild(dialog,"createEncryptedCatalog").clicked()
+   findChild(dialog,"createCatalog").clicked()
    tryVerify(()=>create.visible)
    create.records=[local(GMD_ECAT_Z),local(GMD_ECAT_A)]
    create.destination=local(GMD_ECAT_NEW);create.recordIdentity=local(GMD_ECAT_RECORD_KEY);recipient.text=GMD_ECAT_RECIPIENT
    confirm.clicked()
-   settled("New encrypted catalog saved")
+   settled("Locked list saved")
    tryVerify(()=>!create.visible)
    compare(create.recordIdentity.toString(),"")
    verify(!editorController.catalog.catalog_sha256&&!sealedVerify.enabled)
@@ -57,14 +57,14 @@ Item{
    verify(!decrypt.enabled)
    keys.catalogIdentity=local(GMD_ECAT_KEY);verify(decrypt.enabled)
    decrypt.clicked()
-   settled("Encrypted catalog metadata validated")
+   settled("List opened")
    tryVerify(()=>!keys.visible)
    compare(keys.catalogIdentity.toString(),"");compare(keys.record.toString(),"")
    verify(editorController.catalog.encrypted&&!editorController.catalogVerified)
    verify(sealedVerify.visible&&sealedVerify.enabled&&!plainVerify.visible&&!plainVerify.enabled)
    let rows=findChild(dialog,"catalogRows")
    tryVerify(()=>rows.count===2&&rows.itemAt(0)!==null)
-   compare(findChild(rows.itemAt(0),"catalogRecordName").text,"a.gmdrev.age")
+   compare(findChild(rows.itemAt(0),"catalogRecordName").text,"a")
 
    // the plaintext verification path must not run against an encrypted catalog
    editorController.verifyCatalog()
@@ -95,9 +95,12 @@ Item{
 
    // a missing record is still listed, then denied by explicit verification
    editorController.inspectEncryptedCatalog(local(GMD_ECAT_MISSING),local(GMD_ECAT_KEY))
-   settled("Encrypted catalog metadata validated")
+   settled("List opened")
    editorController.verifyEncryptedCatalog(local(GMD_ECAT_KEY),local(GMD_ECAT_RECORD_KEY))
-   settled("not confirmed");verify(!editorController.catalogVerified)
+   settled("Some versions are not the same");verify(!editorController.catalogVerified);verify(editorController.catalogStates.some(s=>s.state==="missing"))
+   // a key that does not open the versions never makes them look right
+   editorController.verifyEncryptedCatalog(local(GMD_ECAT_KEY),local(GMD_ECAT_KEY))
+   settled("Some versions are not the same");verify(!editorController.catalogVerified&&editorController.catalogStates.every(s=>s.state!=="same"))
 
    // rejected before the engine starts: mixed types, duplicates, bad recipients, no identity
    function denied(records,key,to,destination){
@@ -122,7 +125,7 @@ Item{
    for(let i=0;i<actions.children.length;++i){let b=actions.children[i];tryVerify(()=>b.x>=0&&b.x+b.width<=actions.width+0.5)}
 
    editorController.inspectEncryptedCatalog(local(GMD_ECAT_NEW),local(GMD_ECAT_KEY))
-   settled("Encrypted catalog metadata validated")
+   settled("List opened")
    dialog.close();tryVerify(()=>!dialog.visible)
    verify(!editorController.catalog.catalog_sha256&&!editorController.catalog.encrypted&&!editorController.catalogVerified)
    compare(source.text,draft);verify(editorController.dirty);verify(editorController.valid)
@@ -141,7 +144,7 @@ Item{
    editorController.inspectEncryptedCatalog(local(GMD_ECAT_VANISH),local(GMD_ECAT_KEY))
    settled("not confirmed")
    editorController.inspectEncryptedCatalog(local(GMD_ECAT_NEW),local(GMD_ECAT_KEY))
-   settled("engine unavailable")
+   settled("engine could not start")
    verify(!editorController.catalog.catalog_sha256&&!editorController.catalogVerified)
    compare(source.text,draft);verify(editorController.dirty)
   }

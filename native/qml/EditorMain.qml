@@ -23,16 +23,15 @@ ApplicationWindow{
   if(controller.busy){event.accepted=false;return}
   if(controller.dirty&&!discardApproved){event.accepted=false;closePrompt.open()}
  }
- Dialog{
-  id:closePrompt;objectName:"closePrompt";title:"Unsaved changes";modal:true;anchors.centerIn:parent;width:Math.min(420,window.width-24);height:Math.min(280,window.height-24)
-  standardButtons:Dialog.Cancel
-  contentItem:Label{text:"Your draft is not saved as a document. Keep editing to save a copy or create a recovery copy, or explicitly discard it.";wrapMode:Text.Wrap}
-  footer:DialogButtonBox{
-   Button{text:"Keep editing";DialogButtonBox.buttonRole:DialogButtonBox.RejectRole;onClicked:closePrompt.close()}
-   Button{objectName:"discardDraft";text:"Discard and close";DialogButtonBox.buttonRole:DialogButtonBox.DestructiveRole;onClicked:{window.discardApproved=true;closePrompt.close();window.close()}}
-  }
+ // The question uses the colors of the editor that asks it.
+ readonly property var look:content.item&&content.item.edge!==undefined?content.item:plain
+ QtObject{id:plain;property bool dark:window.dark;property color canvas:"#FFFFFF";property color bar:canvas;property color ink:"#2A1512";property color soft:ink;property color line:ink;property color accent:"#B02818";property color tint:"#FBE4DF";property color edge:accent;property color field:ink;property color good:ink}
+ Ask{
+  id:closePrompt;objectName:"closePrompt";look:window.look;title:"Close without saving?";yes:"Close without saving";yesName:"discardDraft";no:"Keep writing"
+  Words{look:window.look;soft:true;text:"Your changes are not in any file yet. Keep writing to save a copy, or to make a recovery copy under More."}
+  onAccepted:{window.discardApproved=true;window.close()}
  }
- Loader{anchors.fill:parent;sourceComponent:window.controller?editing:start}
+ Loader{id:content;anchors.fill:parent;sourceComponent:window.controller?editing:start}
  Component{id:editing;EditorView{controller:window.controller;dark:window.dark}}
  Component{id:start;StartView{
   launcher:window.launcher;heading:"GoreeMark Editor"

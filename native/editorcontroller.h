@@ -29,15 +29,24 @@ class EditorController final:public QObject{
  Q_PROPERTY(QString automaticNotice READ automaticNotice NOTIFY changed)
  Q_PROPERTY(QVariantMap catalog READ catalog NOTIFY changed)
  Q_PROPERTY(bool catalogVerified READ catalogVerified NOTIFY changed)
+ Q_PROPERTY(QVariantList catalogStates READ catalogStates NOTIFY changed)
+ Q_PROPERTY(QString catalogFile READ catalogFile NOTIFY changed)
+ Q_PROPERTY(bool catalogProblem READ catalogProblem NOTIFY changed)
  Q_PROPERTY(QString catalogNotice READ catalogNotice NOTIFY changed)
  Q_PROPERTY(QVariantMap history READ history NOTIFY changed)
  Q_PROPERTY(QVariantMap comparison READ comparison NOTIFY changed)
+ Q_PROPERTY(QUrl historyUrl READ historyUrl NOTIFY changed)
+ Q_PROPERTY(QString historyFile READ historyFile NOTIFY changed)
+ Q_PROPERTY(QString comparedFile READ comparedFile NOTIFY changed)
+ Q_PROPERTY(bool historyProblem READ historyProblem NOTIFY changed)
  Q_PROPERTY(QString historyNotice READ historyNotice NOTIFY changed)
  Q_PROPERTY(QVariantMap signedChain READ signedChain NOTIFY changed)
  Q_PROPERTY(QString documentId READ documentId NOTIFY changed)
+ Q_PROPERTY(bool identityProblem READ identityProblem NOTIFY changed)
  Q_PROPERTY(QString identityNotice READ identityNotice NOTIFY changed)
  Q_PROPERTY(QVariantMap transactionIntent READ transactionIntent NOTIFY changed)
  Q_PROPERTY(QVariantMap transactionInspection READ transactionInspection NOTIFY changed)
+ Q_PROPERTY(bool transactionProblem READ transactionProblem NOTIFY changed)
  Q_PROPERTY(QString transactionNotice READ transactionNotice NOTIFY changed)
  Q_PROPERTY(QString recoveryNotice READ recoveryNotice NOTIFY changed)
 public:
@@ -68,6 +77,16 @@ public:
  QString automaticNotice()const{return autoMessage;}
  QVariantMap catalog()const{return catalogInfo;}
  bool catalogVerified()const{return catalogMatches;}
+ // The file names of what is open now. They are for showing, not for deciding.
+ QVariantList catalogStates()const{return catalogEntryStates;}
+ QString catalogFile()const{return catalogInfo.isEmpty()?QString():catalogPath;}
+ bool catalogProblem()const{return problem(catalogMessage);}
+ QUrl historyUrl()const{return historyInfo.isEmpty()?QUrl():QUrl::fromLocalFile(historyPath);}
+ QString historyFile()const{return historyInfo.isEmpty()?QString():historyPath;}
+ QString comparedFile()const{return historyComparison.isEmpty()?QString():comparePath;}
+ bool historyProblem()const{return problem(historyMessage);}
+ bool identityProblem()const{return problem(identityMessage);}
+ bool transactionProblem()const{return problem(txnMessage);}
  QString catalogNotice()const{return catalogMessage;}
  QVariantMap history()const{return historyInfo;}
  QVariantMap comparison()const{return historyComparison;}
@@ -118,11 +137,14 @@ public:
  Q_INVOKABLE void clearTransaction();
  Q_INVOKABLE void snapshotUrl(const QUrl &destination);
  Q_INVOKABLE void selectForm(int){}
+ // A free name in the folder of the document, such as "Guide backup.gmd". Only a suggestion; the engine still refuses a taken name.
+ Q_INVOKABLE QUrl beside(const QString &ending)const;
 signals:
  void changed();
  void opened();
  void restored(const QString &text);
 private:
+ static bool problem(const QString &notice);
  void launch(const QString &op,const QString &destination={},const QStringList &extra={});
  void finish(int code,QProcess::ExitStatus exit);
  void stop(const QString &why);
@@ -141,12 +163,13 @@ private:
  QString engine,path,initial,draft,saved,verified,pending,revision,operation,failure,message,recoveryMessage,lineEnding;
  QByteArray response;
  QVariantMap model,historyInfo,historyComparison;
- QString historyPath,historyMessage;
+ QString historyPath,comparePath,historyMessage;
  bool discardHistoryResult=false;
  QVariantMap historyChain;
  int chainExpected=0;
  QString docId,identityMessage,identityChange;
  QVariantMap catalogInfo;
+ QVariantList catalogEntryStates;
  QString catalogPath,catalogMessage;
  QStringList catalogExpectedNames;
  bool catalogMatches=false,discardCatalogResult=false;

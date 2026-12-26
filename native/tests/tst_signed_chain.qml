@@ -29,7 +29,7 @@ Item{
    }
    append(1);append(2);append(3)
    compare(dialog.items.length,3)
-   confirm.clicked();settled("Every signature and link verified")
+   confirm.clicked();settled("Every version matches its signature")
    tryVerify(()=>rows.count===3&&rows.itemAt(2)!==null)
    let entries=editorController.signedChain.entries
    compare(entries[1].parent,entries[0].revision);compare(entries[2].parent,entries[1].revision)
@@ -38,7 +38,7 @@ Item{
 
    // editing the list withdraws the verified result until it is checked again
    remove.clicked();compare(dialog.items.length,2);compare(rows.count,0);compare(editorController.historyNotice,"")
-   confirm.clicked();settled("Every signature and link verified");tryVerify(()=>rows.count===2)
+   confirm.clicked();settled("Every version matches its signature");tryVerify(()=>rows.count===2)
 
    // order, gap, wrong key and a reply covering too few records all clear the result
    for(let list of [[entry(2),entry(1)],[entry(1),entry(3)],[entry(1),entry(2,GMD_TRUSTED_KEY)],[entry(1),entry(1)],[entry(1),entry(2,"",GMD_CONFUSED_SIGNATURE)]]){
@@ -52,13 +52,13 @@ Item{
     verify(!editorController.busy&&editorController.historyNotice.startsWith("Choose")&&!editorController.signedChain.entries)
    }
    // a later single inspection must not leave an old verified history behind
-   editorController.verifySignedHistory([entry(1),entry(2)]);settled("Every signature and link verified")
-   editorController.inspectRevision(entry(1).record);settled("not authenticated")
+   editorController.verifySignedHistory([entry(1),entry(2)]);settled("Every version matches its signature")
+   editorController.inspectRevision(entry(1).record);settled("is not checked")
    verify(!editorController.signedChain.entries)
 
    window.width=360;window.height=640
    let actions=findChild(dialog,"chainActions")
-   tryVerify(()=>dialog.width<=window.width-24&&actions.width>0&&actions.width<=dialog.width)
+   tryVerify(()=>dialog.width<=window.width&&actions.width>0&&actions.width<=dialog.width)
    for(let i=0;i<actions.children.length;++i){let b=actions.children[i];tryVerify(()=>b.x+b.width<=actions.width+0.5)}
    dialog.close();tryVerify(()=>!dialog.visible)
    compare(dialog.items.length,0);compare(dialog.key.toString(),"");verify(!editorController.signedChain.entries&&!editorController.history.revision)

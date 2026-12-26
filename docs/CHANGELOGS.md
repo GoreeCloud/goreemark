@@ -3,11 +3,17 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.5 |
+| Internal document revision | rev.6 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T22:22:31+00:00 |
+| Last edited | 2026-12-26T10:35:00+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
+
+## 0.1.0-dev.45 — 2026-12-26
+- Changed: the Linux editor shows saved versions, lists, recovery, cut-short saves and document details in a panel beside the text, in plain words, instead of in separate dialogs. See [EDITOR.md](EDITOR.md#panels-dev45).
+- Added: checking a list of versions says which version changed, is missing or cannot be read. New commands: `editor-catalog-states` and `editor-catalog-states-encrypted`.
+- Changed: “Save over the original” suggests free names for the backup and the safety note.
+- Compatibility: existing commands, documents and records are unchanged. `DocumentView` and `FormView` are unchanged for other hosts.
 
 ## 0.1.0-dev.44 — 2026-12-23
 - Changed: the Linux editor has one slim toolbar, and the text gets the rest of the window. Rare commands are in a menu (F10). See [EDITOR.md](EDITOR.md#screen-dev44).

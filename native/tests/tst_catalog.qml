@@ -15,7 +15,7 @@ Item{
    source.insert(source.length,"\nUnsaved text\n")
    tryVerify(()=>editorController.valid,10000)
    let draft=source.text
-   findChild(window,"revisionCatalogs").trigger()
+   findChild(window,"revisionCatalogs").clicked()
    let dialog=findChild(window,"catalogDialog")
    tryVerify(()=>dialog.visible)
    let verifyButton=findChild(dialog,"verifyCatalog")
@@ -28,7 +28,7 @@ Item{
    create.records=["file://"+GMD_CAT_RIGHT,"file://"+GMD_CAT_LEFT]
    create.destination="file://"+GMD_CAT_NEW
    verify(confirm.enabled)
-   create.reject();tryVerify(()=>!create.visible)
+   create.close();tryVerify(()=>!create.visible)
    verify(!verifyButton.enabled)
    findChild(dialog,"createCatalog").clicked()
    tryVerify(()=>create.visible)
@@ -39,7 +39,7 @@ Item{
    verify(!editorController.catalogVerified)
    let rows=findChild(dialog,"catalogRows")
    tryVerify(()=>rows.count===2&&rows.itemAt(0)!==null)
-   compare(findChild(rows.itemAt(0),"catalogRecordName").text,"a.gmdrev")
+   compare(findChild(rows.itemAt(0),"catalogRecordName").text,"a")
    verifyButton.clicked()
    tryVerify(()=>!editorController.busy&&editorController.catalogVerified,10000)
    editorController.inspectCatalog("file://"+GMD_CAT_NEW)
@@ -47,9 +47,13 @@ Item{
    editorController.inspectCatalog("file://"+GMD_CAT_MISSING)
    tryVerify(()=>!editorController.busy&&verifyButton.enabled,10000)
    verify(!editorController.catalogVerified)
+   // The missing version is named, and nothing is called checked.
    verifyButton.clicked()
-   tryVerify(()=>!editorController.busy&&editorController.catalogNotice.includes("not confirmed"),10000)
-   verify(!verifyButton.enabled)
+   tryVerify(()=>!editorController.busy&&editorController.catalogStates.length>0,10000)
+   verify(!editorController.catalogVerified);verify(editorController.catalogNotice.startsWith("Some versions are not the same"))
+   verify(editorController.catalogStates.some(s=>s.state==="missing"));verify(dialog.bad>0)
+   let badRow=editorController.catalogStates.findIndex(s=>s.state==="missing")
+   compare(findChild(rows.itemAt(badRow),"catalogRecordState").text,"Not in the folder any more")
    editorController.inspectCatalog("file://"+GMD_CAT_BAD)
    tryVerify(()=>!editorController.busy&&editorController.catalogNotice.includes("not confirmed"),10000)
    verify(!verifyButton.enabled)
