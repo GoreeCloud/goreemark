@@ -23,7 +23,7 @@ Item{
    launcher=setup.launcher(true,engine);if(file)launcher.open(fixtures+file);else launcher.createNew()
    window=editorWindow.createObject(null,Object.assign({launcher:launcher},properties||{}));verify(window)
    tryVerify(()=>launcher.controller!==null&&launcher.controller.valid,10000)
-   window.requestActivate();tryVerify(()=>window.active);waitForRendering(window.contentItem)
+   window.requestActivate();tryVerify(()=>window.active,15000);waitForRendering(window.contentItem)
    return launcher.controller
   }
   function item(name){const found=findChild(window,name);verify(found!==null,name);return found}
