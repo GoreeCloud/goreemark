@@ -3,11 +3,23 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.6 |
+| Internal document revision | rev.7 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-26T10:35:00+00:00 |
+| Last edited | 2026-12-26T22:20:59+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
+
+## 0.1.0-dev.46 — 2026-12-26
+- Added: Save updates the same file in the Linux editor, with one press or Ctrl+S. See [EDITOR.md](EDITOR.md#save-dev46).
+- Added: the text from before each save is kept, the last 10 for each document. It can be compared, brought back, saved as a new file, deleted or switched off.
+- Added: questions and notices when another program changed the file, when a save can't be done, and after a save that was stopped.
+- Added: a short movement of the GoreeMark icon when a save has worked. It stays still when the desktop asks for less movement.
+- Added: engine commands `editor-begin`, `editor-check`, `editor-save`, `editor-save-copy`, `editor-finish-save`, `editor-compare-file`, `editor-earlier-list`, `editor-earlier-open`, `editor-earlier-copy` and `editor-earlier-clear`.
+- Changed: “Save a copy” is in More. “Save over the original” is gone from the editor; its commands stay in the engine.
+- Fixed: Save pressed right after the last letter was ignored until the text had been checked. It now waits for the check.
+- Fixed: a copy can be saved after another program changed or deleted the original.
+- Dependency: rustix 1.1.7, for the step in which two files change places. See [THIRD-PARTY.md](THIRD-PARTY.md).
+- Compatibility: existing commands, documents and records are unchanged. `DocumentView` and `FormView` are unchanged for other hosts.
 
 ## 0.1.0-dev.45 — 2026-12-26
 - Changed: the Linux editor shows saved versions, lists, recovery, cut-short saves and document details in a panel beside the text, in plain words, instead of in separate dialogs. See [EDITOR.md](EDITOR.md#panels-dev45).

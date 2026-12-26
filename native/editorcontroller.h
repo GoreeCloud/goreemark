@@ -19,7 +19,22 @@ class EditorController final:public QObject{
  Q_PROPERTY(bool openedSource READ openedSource NOTIFY opened)
  Q_PROPERTY(bool valid READ valid NOTIFY changed)
  Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
- Q_PROPERTY(bool replacementUncertain READ replacementUncertain NOTIFY changed)
+ // Ordinary Save: what this file allows, and what the last try found.
+ Q_PROPERTY(bool saveable READ saveable NOTIFY changed)
+ Q_PROPERTY(bool canSave READ canSave NOTIFY changed)
+ Q_PROPERTY(bool saveWaiting READ saveWaiting NOTIFY changed)
+ Q_PROPERTY(double savedAt READ savedAt NOTIFY changed)
+ Q_PROPERTY(double fileModified READ fileModified NOTIFY changed)
+ Q_PROPERTY(QString saveProblem READ saveProblem NOTIFY changed)
+ Q_PROPERTY(QVariantMap changedFile READ changedFile NOTIFY changed)
+ Q_PROPERTY(QVariantMap unfinished READ unfinished NOTIFY changed)
+ // The texts from before the last saves.
+ Q_PROPERTY(bool keepEarlier READ keepEarlier WRITE setKeepEarlier NOTIFY changed)
+ Q_PROPERTY(QVariantList earlier READ earlier NOTIFY changed)
+ Q_PROPERTY(QString earlierFolder READ earlierFolder NOTIFY changed)
+ Q_PROPERTY(QVariantMap earlierText READ earlierText NOTIFY changed)
+ Q_PROPERTY(bool earlierProblem READ earlierProblem NOTIFY changed)
+ Q_PROPERTY(QString earlierNotice READ earlierNotice NOTIFY changed)
  Q_PROPERTY(bool unsavedNew READ unsavedNew NOTIFY changed)
  Q_PROPERTY(QString documentPath READ documentPath NOTIFY changed)
  Q_PROPERTY(QString currentRevision READ currentRevision NOTIFY changed)
@@ -63,11 +78,26 @@ public:
  bool ready()const{return false;} // static preview intentionally disables forms
  bool busy()const{return running;}
  // Checking a draft never blocks typing. A newer draft is checked again afterwards.
- bool locked()const{return running&&operation!="editor-preview";}
+ bool locked()const{return running&&operation!="editor-preview"&&operation!="editor-earlier-list";}
  bool openedSource()const{return loaded;}
- bool valid()const{return loaded&&!running&&!saveFence&&validated&&draft==verified;}
- bool dirty()const{return loaded&&(saveFence||draft!=saved);}
- bool replacementUncertain()const{return saveFence;}
+ bool valid()const{return loaded&&!running&&validated&&draft==verified;}
+ bool dirty()const{return loaded&&draft!=saved;}
+ bool saveable()const{return !fresh&&fileSaveable;}
+ // Pressing Save while the text is still being checked saves it right after the check.
+ bool canSave()const{return loaded&&dirty()&&failure.isEmpty()&&!locked()&&!saveWanted;}
+ bool saveWaiting()const{return saveWanted;}
+ double savedAt()const{return savedTime;} // In this window. 0: not yet.
+ double fileModified()const{return fileTime;}
+ QString saveProblem()const{return saveReason;}
+ QVariantMap changedFile()const{return fileNow;}
+ QVariantMap unfinished()const{return stoppedSave;}
+ bool keepEarlier()const{return keeping;}
+ void setKeepEarlier(bool keep);
+ QVariantList earlier()const{return earlierTexts;}
+ QString earlierFolder()const{return shelf;}
+ QVariantMap earlierText()const{return earlierOne;}
+ bool earlierProblem()const{return problem(earlierMessage);}
+ QString earlierNotice()const{return earlierMessage;}
  bool unsavedNew()const{return fresh;} // Only in this window; there is no file yet.
  QString documentPath()const{return path;}
  QString currentRevision()const{return revision;}
@@ -99,7 +129,18 @@ public:
  QString transactionNotice()const{return txnMessage;}
  QString recoveryNotice()const{return recoveryMessage;}
  Q_INVOKABLE void update(const QString &text);
- Q_INVOKABLE void replaceLocalConfirmed(const QUrl &backup,const QUrl &receipt,bool acknowledged);
+ Q_INVOKABLE void save();
+ // Only after the person was asked: replaces the text that was in the file at that moment.
+ Q_INVOKABLE void saveOverOther();
+ Q_INVOKABLE void compareWithFile();
+ Q_INVOKABLE void clearChangedFile();
+ Q_INVOKABLE void finishUnfinished(bool newer);
+ Q_INVOKABLE void watchEarlier(bool on);
+ Q_INVOKABLE void openEarlier(const QString &id);
+ Q_INVOKABLE void closeEarlier();
+ Q_INVOKABLE void bringBackEarlier();
+ Q_INVOKABLE void copyEarlier(const QUrl &destination);
+ Q_INVOKABLE void deleteEarlier();
  Q_INVOKABLE void saveAs(const QString &path);
  Q_INVOKABLE void saveUrl(const QUrl &url){if(url.isLocalFile()&&url.host().isEmpty()&&!url.hasQuery()&&!url.hasFragment())saveAs(url.toLocalFile());}
  Q_INVOKABLE void checkpointUrl(const QUrl &url);
@@ -143,12 +184,30 @@ signals:
  void changed();
  void opened();
  void restored(const QString &text);
+ // One earlier text for this window. The editor puts it in as one step that can be undone.
+ void broughtBack(const QString &text);
+ void savedNow();
 private:
  static bool problem(const QString &notice);
  void launch(const QString &op,const QString &destination={},const QStringList &extra={});
  void finish(int code,QProcess::ExitStatus exit);
  void stop(const QString &why);
- void fenceReplacement();
+ void direct(const QString &op,const QStringList &args,const QByteArray &input={});
+ void finishDirect(int code,QProcess::ExitStatus exit);
+ void saveOver(const QString &over);
+ void refuseSave(const QString &reason);
+ void idle();
+ QByteArray encoded(const QString &text)const;
+ QByteArray baseAnd(const QString &text)const{return initial.toUtf8()+text.toUtf8();}
+ QStringList baseArguments()const{return {revision,lineEnding,QString::number(initial.toUtf8().size())};}
+ QString store,saveReason,saveTarget,shelf,earlierMessage;
+ QStringList directArguments,nextArguments;
+ QByteArray directInput,nextInput;
+ QString nextOperation; // Asked while a check or the list was still running.
+ QVariantMap fileNow,stoppedSave,earlierOne;
+ QVariantList earlierTexts;
+ double savedTime=0,fileTime=0;
+ bool fileSaveable=false,saveWanted=false,keeping=true,watching=false;
  bool catalogRecords(const QString &output,const QVariantList &records,const QString &suffix,QStringList &paths,QStringList &names)const;
  QProcess process;
  QTimer deadline,debounce,autoTimer;
@@ -176,6 +235,6 @@ private:
  QVariantMap txnIntent,txnInspection;
  QString txnPath,txnMessage;
  bool discardTxnResult=false;
- bool saveFence=false,fresh=false;
+ bool fresh=false;
  bool loaded=false,running=false,validated=false,timedOut=false;
 };

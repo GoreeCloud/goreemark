@@ -18,6 +18,8 @@ Item{
    tryVerify(()=>editorController.valid,10000)
    let draft=source.text
    findChild(window,"revisionHistory").trigger()
+   // The buttons are off until the list of earlier texts is there.
+   tryVerify(()=>!editorController.busy,10000)
    let panel=findChild(window,"historyDialog");tryVerify(()=>panel.visible)
    findChild(panel,"verifySignedHistory").clicked()
    let dialog=findChild(window,"signedHistory");tryVerify(()=>dialog.opened)

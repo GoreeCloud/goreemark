@@ -1,6 +1,6 @@
 [package]
 name = "goreemark"
-version = "0.1.0-dev.45"
+version = "0.1.0-dev.46"
 edition = "2021"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -20,3 +20,6 @@ age = { version = "=0.13.0", default-features = false, features = ["legacy"] }
 zeroize = "=1.9.2"
 serde_json = "=1.0.157"
 getrandom = "=0.4.4"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "=1.1.7", default-features = false, features = ["std", "fs", "process"] }

@@ -116,6 +116,29 @@ def main():
         step("editor-replace-local-with-receipt", cut, sha(old), docs / "Cut short backup.gmd", docs / "Cut short.gmdtxn", data=new)
         put(cut, old)
         put(docs / step("editor-read-save-receipt", docs / "Cut short.gmdtxn")["intent"]["stage"], new)
+        # Documents to save, each in its own folder, with texts from before earlier saves.
+        store, places, now = p / "data/goreemark/earlier", docs / "save", time.time()
+        texts = [guide % b"Open", guide % b"Open" + b"- [ ] Look back\n", guide % b"Planned", guide % b"Started", guide % b"Started" + b"- [ ] Write a summary\n"]
+        ages = (60 * 3600, 50 * 3600, 26 * 3600, 5 * 3600, 1500)
+        for place in ("light", "dark", "narrow", "narrow-dark", "smallest", "wide-letters"):
+            (places / place).mkdir(parents=True)
+            put(places / place / "Learning guide.gmd", texts[0])
+            for i, text in enumerate(texts):
+                document = places / place / "Learning guide.gmd"
+                if i:
+                    was = texts[i - 1]
+                    assert step("editor-save", document, sha(was), "LF", len(was), sha(was), "keep", store, data=was + text)["saved"]
+                os.utime(document, (now - ages[i],) * 2)
+        locked = put(places / "Locked.gmd", texts[3])
+        locked.chmod(0o444)
+        # A save that was stopped when the new text was complete.
+        halted, name = put(places / "Stopped.gmd", texts[3]), ".goreemark-save-0123456789abcdef"
+        os.utime(halted, (now - ages[3],) * 2)
+        put(places / name, texts[4])
+        folder = store / sha(str(halted).encode())
+        folder.mkdir(mode=0o700)
+        put(folder / "unfinished.json", json.dumps({"version": 1, "kind": "goreemark-unfinished-save", "path": str(halted), "stage": name,
+            "before": sha(texts[3]), "after": sha(texts[4]), "started": int((now - ages[4]) * 1000)}).encode())
         before = {f: f.read_bytes() for f in docs.iterdir() if f.is_file()}
 
         env = {**clean, "GMD_ENGINE": str(engine), "GMD_FIXTURES": str(docs), "GMD_EVIDENCE": os.environ.get("GMD_EVIDENCE", "")}
@@ -124,9 +147,17 @@ def main():
         slow.write_text(f"#!/bin/sh\n/bin/sleep 0.5\nexec '{engine}' \"$@\"\n")
         slow.chmod(0o700)
         env["GMD_SLOW_ENGINE"] = str(slow)
+        env["GMD_DATA"] = str(p / "data")
+        # Engines that answer like a full disk, and like a file that another program changed.
+        for label, answer in (("FULL", {"version": 1, "saved": False, "state": "failed", "reason": "full"}),
+                              ("CHANGED", {"version": 1, "saved": False, "state": "changed", "revision": sha(texts[4]), "modified": int((now - 420) * 1000)})):
+            fake = p / f"{label.lower()}-engine"
+            fake.write_text(f"#!/bin/sh\nif [ \"$1\" = editor-save ]; then /bin/cat > /dev/null; echo '{json.dumps(answer)}'; exit 0; fi\nexec '{engine}' \"$@\"\n")
+            fake.chmod(0o700)
+            env[f"GMD_{label}_ENGINE"] = str(fake)
         for label, suite in (("start screen", "tst_start.qml"), ("editor screen", "tst_editor_screen.qml")):
             r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1400x1000x24", str(build / "goreemark-start-tests"), "-input", str(repo / "native/tests" / suite), "-o", "-,txt"],
-                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=480)
+                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
             text = r.stdout.decode(errors="replace")
             totals = [line for line in text.splitlines() if line.startswith("Totals:")]
             assert r.returncode == 0 and len(totals) == 1 and " 0 failed, 0 skipped" in totals[0], text
@@ -158,7 +189,7 @@ def main():
             assert (entry["Exec"], entry["Name"], entry["StartupWMClass"], entry["Icon"]) == (binary, title, title, pathlib.Path(icon).stem)
             # Taking over file types is a separate acceptance gate. See docs/FORMAT-DISCOVERY.md.
             assert "MimeType" not in entry and "NoDisplay" not in entry
-        shown = {**clean, "LD_LIBRARY_PATH": str(qt), "HOME": str(p), "XDG_CONFIG_HOME": str(p / "config"), "XDG_CACHE_HOME": str(p / "cache")}
+        shown = {**clean, "LD_LIBRARY_PATH": str(qt), "HOME": str(p), "XDG_CONFIG_HOME": str(p / "config"), "XDG_DATA_HOME": str(p / "home-data"), "XDG_CACHE_HOME": str(p / "cache")}
         r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24 -noreset", sys.executable, "-B", __file__, "--installed", str(prefix), str(docs)], env=shown, timeout=240)
         assert r.returncode == 0
         assert {f: f.read_bytes() for f in docs.iterdir() if f.is_file()} == before

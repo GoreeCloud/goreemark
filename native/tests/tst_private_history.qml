@@ -23,6 +23,8 @@ Item{
    tryVerify(()=>!editorController.busy&&editorController.status.includes("Locked version saved"),10000)
    verify(editorController.dirty);verify(editorController.valid)
    findChild(window,"revisionHistory").trigger()
+   // The buttons are off until the list of earlier texts is there.
+   tryVerify(()=>!editorController.busy,10000)
    let dialog=findChild(window,"historyDialog")
    tryVerify(()=>dialog.visible)
    let action=findChild(window,"protectedAction")

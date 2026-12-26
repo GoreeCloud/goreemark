@@ -94,7 +94,7 @@ Item{
    compare(findChild(root,"documentName").text,"New document");compare(findChild(root,"documentState").text,"Not saved yet");compare(findChild(window,"save").text,"Save")
    compare(source.selectedText,"Untitled")
    // Nothing that needs an original file is offered or accepted.
-   for(const name of ["confirmIdentity","revisionSnapshot","encryptedRevision","guardedSave"])verify(!findChild(window,name).enabled,name)
+   for(const name of ["confirmIdentity","revisionSnapshot","encryptedRevision","saveCopy"])verify(!findChild(window,name).enabled,name)
    made.snapshotUrl(fixtures+"new.gmdrev");compare(made.error,"Save the document first.");made.saveIdentityCopy(fixtures+"new-id.gmd","assign");compare(made.error,"Save the document first.")
    // Typing replaces the placeholder title.
    for(const key of [Qt.Key_M,Qt.Key_I,Qt.Key_L,Qt.Key_K])keyClick(key)
@@ -109,7 +109,7 @@ Item{
    source.insert(source.length,"\nBread\n");tryVerify(()=>made.valid,10000)
    made.saveUrl(fixtures+"created.gmd");tryVerify(()=>!made.unsavedNew,10000)
    verify(made.valid);verify(!made.dirty);compare(made.status,"Saved.")
-   compare(findChild(root,"documentName").text,"created.gmd");verify(findChild(root,"documentName").Accessible.name.endsWith("/created.gmd"));verify(findChild(root,"documentState").text.startsWith("All changes saved"));compare(findChild(window,"save").text,"Save copy")
+   compare(findChild(root,"documentName").text,"created.gmd");verify(findChild(root,"documentName").Accessible.name.endsWith("/created.gmd"));verify(findChild(root,"documentState").text.startsWith("Saved at "));compare(findChild(window,"save").text,"Save")
    verify(findChild(window,"confirmIdentity").enabled)
    // From here it is an ordinary document: later edits are checked against the saved file.
    source.insert(source.length,"Eggs\n");tryVerify(()=>made.valid&&made.dirty,10000)

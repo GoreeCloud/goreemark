@@ -20,11 +20,11 @@ Item{
    editorController.saveAs(copyPath)
    tryVerify(()=>!editorController.busy,10000)
    if(GMD_COPY_FAILURE!==""){
-    verify(!editorController.valid);verify(editorController.dirty)
+    // The text stays ready for another name, and it is not called saved.
+    verify(editorController.valid);verify(editorController.dirty);verify(editorController.error!=="")
     compare(editorController.documentPath,original)
     compare(editorController.currentRevision,originalRevision)
     compare(source.text,draft)
-    verify(!editorController.replacementUncertain)
     return
    }
    verify(editorController.valid);verify(!editorController.dirty)
@@ -36,12 +36,12 @@ Item{
    let copyRevision=editorController.currentRevision
    source.insert(source.length,"Second edit\n")
    tryVerify(()=>editorController.valid,10000)
-   editorController.replaceLocalConfirmed("file://"+GMD_SAVE_BACKUP,"file://"+GMD_SAVE_RECEIPT,true)
-   tryVerify(()=>!editorController.busy,10000)
+   // From here Save updates the copy and never the original.
+   editorController.save();tryVerify(()=>!editorController.busy&&!editorController.dirty,10000)
    verify(editorController.valid);verify(!editorController.dirty)
    compare(editorController.documentPath,copyPath)
    verify(editorController.currentRevision!==copyRevision)
-   verify(!editorController.replacementUncertain)
+   compare(editorController.saveProblem,"")
   }
  }
 }

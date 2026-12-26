@@ -25,17 +25,29 @@ ApplicationWindow{
  }
  // The question uses the colors of the editor that asks it.
  readonly property var look:content.item&&content.item.edge!==undefined?content.item:plain
- QtObject{id:plain;property bool dark:window.dark;property color canvas:"#FFFFFF";property color bar:canvas;property color ink:"#2A1512";property color soft:ink;property color line:ink;property color accent:"#B02818";property color tint:"#FBE4DF";property color edge:accent;property color field:ink;property color good:ink}
+ QtObject{id:plain;property bool dark:window.dark;property color canvas:"#FFFFFF";property color bar:canvas;property color ink:"#2A1512";property color soft:ink;property color line:ink;property color accent:"#B02818";property color tint:"#FBE4DF";property color edge:accent;property color field:ink;property color good:ink;function fileName(place){return place}function save(){}}
+ // Closes after the save that the person asked for has worked, and only then.
+ property bool closeAfterSave:false
+ readonly property bool savesHere:!!controller&&!controller.unsavedNew&&controller.saveable
+ readonly property bool canStillSave:!!controller&&(savesHere?controller.canSave:controller.valid)
+ Connections{
+  target:window.controller
+  function onSavedNow(){if(window.closeAfterSave)Qt.callLater(()=>{if(window.closeAfterSave){window.closeAfterSave=false;window.close()}})}
+  function onChanged(){if(window.closeAfterSave&&!window.controller.busy&&!window.controller.saveWaiting&&(window.controller.error!==""||window.controller.saveProblem!==""||!!window.controller.changedFile.revision))window.closeAfterSave=false}
+ }
+ Connections{target:content.item;ignoreUnknownSignals:true;function onNameRefused(){window.closeAfterSave=false}}
  Ask{
-  id:closePrompt;objectName:"closePrompt";look:window.look;title:"Close without saving?";yes:"Close without saving";yesName:"discardDraft";no:"Keep writing"
-  Words{look:window.look;soft:true;text:"Your changes are not in any file yet. Keep writing to save a copy, or to make a recovery copy under More."}
-  onAccepted:{window.discardApproved=true;window.close()}
+  id:closePrompt;objectName:"closePrompt";look:window.look;title:window.canStillSave?"Save before you close?":"Close without saving?";no:"Keep writing"
+  other:"Don’t save";otherName:"discardDraft";yes:window.savesHere?"Save and close":"Save a copy and close";yesName:"saveAndClose";asks:window.canStillSave
+  Words{look:window.look;soft:true;text:!window.controller?"":(window.controller.unsavedNew?"Your new document":"“"+window.look.fileName(window.controller.documentPath)+"”")+" has changes that aren’t saved."+(window.canStillSave?"":" The text needs a correction before it can be saved. You can make a recovery copy under More.")}
+  onAccepted:{window.closeAfterSave=true;window.look.save()}
+  onOtherChosen:{window.discardApproved=true;window.close()}
  }
  Loader{id:content;anchors.fill:parent;sourceComponent:window.controller?editing:start}
  Component{id:editing;EditorView{controller:window.controller;dark:window.dark}}
  Component{id:start;StartView{
   launcher:window.launcher;heading:"GoreeMark Editor"
-  explanation:"Write and edit .gmd documents. Saving makes a new copy unless you choose to replace the original."
+  explanation:"Write and edit .gmd documents. Save updates the same file, and the text from before is kept."
   filters:["GoreeMark (*.gmd)"]
   dark:window.dark
  }}

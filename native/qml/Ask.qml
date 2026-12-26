@@ -8,6 +8,11 @@ Dialog{
  property string yes:"OK"
  property string yesName
  property string no:"Cancel"
+ // A third answer between the two, when one is needed.
+ property string other
+ property string otherName
+ signal otherChosen()
+ property bool asks:true
  property bool ready:true
  property int wide:480
  default property alias parts:inside.data
@@ -23,7 +28,8 @@ Dialog{
    id:answers;room:ask.width-48;width:stacked?room:implicitWidth
    anchors{right:parent.right;top:parent.top;rightMargin:24}
    Press{objectName:"askNo";look:ask.look;quiet:true;text:ask.no;Layout.fillWidth:answers.stacked;onClicked:ask.reject()}
-   Press{objectName:ask.yesName;look:ask.look;text:ask.yes;Layout.fillWidth:answers.stacked;enabled:ask.ready;onClicked:ask.accept()}
+   Press{visible:ask.other!=="";objectName:ask.otherName;look:ask.look;quiet:true;text:ask.other;Layout.fillWidth:answers.stacked;onClicked:{ask.otherChosen();ask.close()}}
+   Press{visible:ask.asks;objectName:ask.yesName;look:ask.look;text:ask.yes;Layout.fillWidth:answers.stacked;enabled:ask.ready;onClicked:ask.accept()}
   }
  }
 }
