@@ -17,7 +17,7 @@ Item{
    source.insert(source.length,"\nUnsaved text\n")
    tryVerify(()=>editorController.valid,10000)
    let draft=source.text
-   findChild(window,"revisionCatalogs").clicked()
+   findChild(window,"revisionCatalogs").trigger()
    let dialog=findChild(window,"catalogDialog")
    tryVerify(()=>dialog.visible)
    let plainVerify=findChild(dialog,"verifyCatalog")

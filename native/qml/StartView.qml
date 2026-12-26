@@ -10,11 +10,13 @@ Pane{
  required property string explanation
  required property var filters
  property bool dark:Application.styleHints.colorScheme===Qt.Dark
- readonly property color canvas:dark?"#161818":"#F7F7F7"
- readonly property color ink:dark?"#ECEEEE":"#202020"
- readonly property color soft:dark?"#A9B1B2":"#525252"
- readonly property color accent:dark?"#7FD3DE":"#00697A"
- readonly property color problem:dark?"#FFB4AB":"#B3261E"
+ readonly property color canvas:dark?"#171717":"#FFFFFF"
+ readonly property color ink:dark?"#F2EDEC":"#2A1512"
+ readonly property color soft:dark?"#C4AFAA":"#6B5550"
+ readonly property color accent:dark?"#FFA08F":"#B02818"
+ // Written as a problem too, because the color is close to the button.
+ readonly property color problem:ink
+ readonly property color tint:dark?"#43241E":"#FBE4DF"
  // A short window needs its room for the message and the button.
  readonly property bool compact:height<480
  padding:compact?16:24
@@ -53,7 +55,7 @@ Pane{
     Image{objectName:"startIcon";source:"qrc:/goreemark/com.goreecloud.goreemark.svg";sourceSize:Qt.size(96,96);Layout.preferredWidth:root.compact?48:96;Layout.preferredHeight:root.compact?48:96;Accessible.ignored:true}
     Label{objectName:"startHeading";text:root.heading;font.pixelSize:root.compact?24:28;font.weight:Font.DemiBold;color:root.ink;wrapMode:Text.Wrap;Layout.fillWidth:true;Accessible.role:Accessible.Heading;Accessible.name:text}
     // A refused file replaces the explanation, so the message is in sight in a small window too.
-    Label{objectName:"startProblem";visible:text!=="";text:root.launcher.problem;color:root.problem;font.pixelSize:16;wrapMode:Text.Wrap;textFormat:Text.PlainText;Layout.fillWidth:true;Accessible.role:Accessible.AlertMessage;Accessible.name:text}
+    Label{objectName:"startProblem";visible:text!=="";text:root.launcher.problem;color:root.problem;leftPadding:10;rightPadding:10;topPadding:8;bottomPadding:8;font.pixelSize:16;wrapMode:Text.Wrap;textFormat:Text.PlainText;Layout.fillWidth:true;Accessible.role:Accessible.AlertMessage;Accessible.name:text;background:Rectangle{color:root.tint;radius:6}}
     Label{objectName:"startExplanation";visible:root.launcher.problem==="";text:root.explanation;font.pixelSize:16;color:root.soft;wrapMode:Text.Wrap;Layout.fillWidth:true}
     Flow{
      objectName:"startActions";spacing:10;Layout.fillWidth:true;Layout.topMargin:4

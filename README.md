@@ -159,3 +159,6 @@ The Linux viewer and editor show the approved GoreeMark icon and can start from 
 
 ## dev.43 new documents
 The Linux editor can start a new document. It has no file until the first save, and saving never replaces an existing file. See docs/EDITOR.md.
+
+## dev.44 a clear editor screen
+The Linux editor gives the text most of the window, with one toolbar, a command menu, three views and dark colors. Letters typed during a check are no longer lost. See docs/EDITOR.md.

@@ -67,7 +67,7 @@ cmake --build BUILD
 cmake --install BUILD --prefix /absolute/private/prefix
 ```
 
-The installed programs do not include Qt; the Qt 6.12.0 libraries must be found another way, so this is not a package for other computers. The menu entries name no file types, because taking over file types is a separate gate in [FORMAT-DISCOVERY.md](FORMAT-DISCOVERY.md). The start screen follows a dark desktop in the viewer and stays light in the editor, like the rest of each program.
+The installed programs do not include Qt; the Qt 6.12.0 libraries must be found another way, so this is not a package for other computers. The menu entries name no file types, because taking over file types is a separate gate in [FORMAT-DISCOVERY.md](FORMAT-DISCOVERY.md). Both programs follow a dark desktop.
 
 Check it with:
 

@@ -22,7 +22,7 @@ qt_add_resources(goreemark-editor editor_ui PREFIX "/" FILES qml/EditorMain.qml 
 target_link_libraries(goreemark-editor PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 qt_add_executable(goreemark-editor-tests tests/editor_setup.cpp editorcontroller.cpp editorcontroller.h)
 target_include_directories(goreemark-editor-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(goreemark-editor-tests PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest)
+target_link_libraries(goreemark-editor-tests PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest Qt6::Svg)
 foreach(target goreemark-editor goreemark-editor-tests)
  target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endforeach()
@@ -32,7 +32,7 @@ qt_add_executable(goreemark-start-tests tests/start_setup.cpp launcher.cpp launc
 target_include_directories(goreemark-start-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(goreemark-start-tests PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest Qt6::Svg)
 target_compile_options(goreemark-start-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
-foreach(target goreemark-form-host goreemark-editor goreemark-start-tests)
+foreach(target goreemark-form-host goreemark-editor goreemark-editor-tests goreemark-start-tests)
  qt_add_resources(${target} icon PREFIX "/goreemark" FILES "${ICON}")
 endforeach()
 

@@ -18,7 +18,7 @@ Item{
    source.insert(source.length,"\nFirst edit\n")
    tryVerify(()=>editorController.valid&&action.enabled,10000)
    let draft=source.text
-   action.clicked()
+   action.trigger()
    let dialog=findChild(window,"guardedSaveDialog")
    tryVerify(()=>dialog.visible)
    let button=findChild(dialog,"confirmGuardedSave")
@@ -33,7 +33,7 @@ Item{
    verify(editorController.dirty)
    editorController.replaceLocalConfirmed("file://"+GMD_SAVE_BACKUP,"file://"+GMD_SAVE_RECEIPT,false)
    verify(!editorController.busy)
-   action.clicked();tryVerify(()=>dialog.visible)
+   action.trigger();tryVerify(()=>dialog.visible)
    verify(!consent.checked)
    dialog.backup="file://"+GMD_SAVE_BACKUP
    dialog.receipt="file://"+GMD_SAVE_RECEIPT
@@ -57,7 +57,7 @@ Item{
    let firstRevision=editorController.currentRevision
    source.insert(source.length,"Second edit\n")
    tryVerify(()=>editorController.valid&&action.enabled,10000)
-   action.clicked();tryVerify(()=>dialog.visible)
+   action.trigger();tryVerify(()=>dialog.visible)
    dialog.backup="file://"+GMD_SAVE_BACKUP2
    dialog.receipt="file://"+GMD_SAVE_RECEIPT2
    consent.checked=true;button.clicked()

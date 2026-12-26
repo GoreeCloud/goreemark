@@ -15,7 +15,7 @@ Item{
    source.insert(source.length,"\nunsaved text")
    tryVerify(()=>editorController.valid,10000)
    let draft=source.text
-   findChild(window,"revisionHistory").clicked()
+   findChild(window,"revisionHistory").trigger()
    let dialog=findChild(window,"historyDialog")
    tryVerify(()=>dialog.visible)
    editorController.inspectRevision("file://"+GMD_HISTORY_LEFT)

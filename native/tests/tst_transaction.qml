@@ -15,7 +15,7 @@ Item{
    source.insert(source.length,"\nunsaved independent text")
    tryVerify(()=>editorController.valid,10000)
    let draft=source.text
-   findChild(window,"transactionRecovery").clicked()
+   findChild(window,"transactionRecovery").trigger()
    let dialog=findChild(window,"transactionDialog")
    tryVerify(()=>dialog.visible)
    let inspect=findChild(dialog,"inspectTransaction")

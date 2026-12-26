@@ -3,11 +3,19 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T21:15:27+00:00 |
+| Last edited | 2026-12-23T22:22:31+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
+
+## 0.1.0-dev.44 — 2026-12-23
+- Changed: the Linux editor has one slim toolbar, and the text gets the rest of the window. Rare commands are in a menu (F10). See [EDITOR.md](EDITOR.md#screen-dev44).
+- Added: Write, Both and Read views, dark colors, and Ctrl+S to save.
+- Fixed: letters typed while the editor checked an earlier draft could be lost.
+- Fixed: the preview no longer goes blank with every letter.
+- Changed: the editor and the start screens use the colors of the GoreeMark icon.
+- Compatibility: commands, documents and records are unchanged. `DocumentView` and `FormView` are unchanged for other hosts.
 
 ## 0.1.0-dev.43 — 2026-12-23
 - Added: the Linux editor starts a new document from its start screen (button or Ctrl+N). It has no file until the first save. See [EDITOR.md](EDITOR.md#new-documents-dev43).

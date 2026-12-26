@@ -22,7 +22,7 @@ Item{
    findChild(snapshot,"confirmEncryptedSnapshot").clicked()
    tryVerify(()=>!editorController.busy&&editorController.status.includes("Encrypted revision snapshot verified"),10000)
    verify(editorController.dirty);verify(editorController.valid)
-   findChild(window,"revisionHistory").clicked()
+   findChild(window,"revisionHistory").trigger()
    let dialog=findChild(window,"historyDialog")
    tryVerify(()=>dialog.visible)
    let action=findChild(window,"protectedAction")
