@@ -1234,6 +1234,80 @@ pub fn verify_revision_catalog(path: &Path, expected: &str) -> Result<Value, Str
     )
 }
 
+/// "same" only when the record still matches its entry in every field.
+fn catalog_state(
+    file: &Path,
+    entry: &Value,
+    current: impl FnOnce(&Path) -> Result<Value, String>,
+) -> &'static str {
+    if let Err(e) = fs::symlink_metadata(file) {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            return "missing";
+        }
+    }
+    match current(file) {
+        Ok(now) if now == *entry => "same",
+        Ok(_) => "changed",
+        // Damaged, replaced by something else, not private, or not opened by this key.
+        Err(_) => "unreadable",
+    }
+}
+fn catalog_states_reply(
+    path: &Path,
+    expected: &str,
+    encrypted: bool,
+    read: impl Fn() -> Result<Value, String>,
+    current: impl Fn(&Path) -> Result<Value, String>,
+) -> Result<Value, String> {
+    let catalog = read()?;
+    if catalog["catalog_sha256"].as_str() != Some(expected) {
+        return Err("catalog selection conflict".into());
+    }
+    let parent = path.parent().ok_or("missing catalog directory")?;
+    let mut states = Vec::new();
+    for entry in catalog["entries"]
+        .as_array()
+        .ok_or("missing catalog entries")?
+    {
+        let name = entry["name"].as_str().ok_or("missing catalog filename")?;
+        states
+            .push(json!({"name":name,"state":catalog_state(&parent.join(name), entry, &current)}));
+    }
+    if read()? != catalog {
+        return Err("catalog changed during verification".into());
+    }
+    let verified = states.iter().all(|s| s["state"] == "same");
+    Ok(
+        json!({"version":1,"encrypted":encrypted,"catalog_sha256":expected,"records_verified":verified,"states":states,"ancestry_verified":false}),
+    )
+}
+/// Like `verify_revision_catalog`, but says which listed records differ instead of refusing them all.
+pub fn revision_catalog_states(path: &Path, expected: &str) -> Result<Value, String> {
+    let (_directory, owner) = catalog_directory(path, false)?;
+    catalog_states_reply(
+        path,
+        expected,
+        false,
+        || catalog_read(path, owner),
+        |file| catalog_entry(file, owner),
+    )
+}
+pub fn encrypted_catalog_states(
+    path: &Path,
+    expected: &str,
+    catalog_identity: &crate::confidential::Identity,
+    record_identity: &crate::confidential::Identity,
+) -> Result<Value, String> {
+    let (_directory, owner) = catalog_directory(path, true)?;
+    catalog_states_reply(
+        path,
+        expected,
+        true,
+        || encrypted_catalog_read(path, owner, catalog_identity),
+        |file| encrypted_catalog_entry(file, owner, record_identity),
+    )
+}
+
 const MAX_ENCRYPTED_CATALOG: usize = MAX_CATALOG + 64 * 1024;
 const MAX_ENCRYPTED_RECORD: usize = MAX_REVISION_RECORD + 64 * 1024;
 fn encrypted_catalog_entry(

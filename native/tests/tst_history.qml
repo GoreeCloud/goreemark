@@ -53,7 +53,7 @@ Item{
    }
    verify(findChild(dialog,"restoreHistory").enabled)
    editorController.restoreRevision("file://"+GMD_HISTORY_RESTORE)
-   tryVerify(()=>!editorController.busy&&editorController.historyNotice.includes("restored to new copy"),10000)
+   tryVerify(()=>!editorController.busy&&editorController.historyNotice.includes("Brought back as a new file"),10000)
    compare(source.text,draft)
    verify(editorController.dirty)
    verify(editorController.valid)

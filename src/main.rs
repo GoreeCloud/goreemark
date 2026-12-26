@@ -586,10 +586,10 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
         "editor-recover-encrypted" => 3,
         "editor-revision-snapshot" | "editor-revision-restore" => 4,
         "editor-revision-inspect" | "editor-catalog-inspect" => 2,
-        "editor-catalog-verify" => 3,
+        "editor-catalog-verify" | "editor-catalog-states" => 3,
         "editor-catalog-create-encrypted" if (5..=36).contains(&args.len()) => args.len(),
         "editor-catalog-inspect-encrypted" => 3,
-        "editor-catalog-verify-encrypted" => 5,
+        "editor-catalog-verify-encrypted" | "editor-catalog-states-encrypted" => 5,
         "editor-catalog-create" if (3..=34).contains(&args.len()) => args.len(),
         "editor-revision-snapshot-encrypted" if (5..=12).contains(&args.len()) => args.len(),
         "editor-revision-inspect-encrypted" => 3,
@@ -641,6 +641,15 @@ fn editor_command(args: &[std::ffi::OsString]) -> Result<(), String> {
             &read_identity(Path::new(&args[3]))?,
             &read_identity(Path::new(&args[4]))?,
         )?
+    } else if op == "editor-catalog-states-encrypted" {
+        editor_io::encrypted_catalog_states(
+            path,
+            args[2].to_str().ok_or("invalid catalog digest")?,
+            &read_identity(Path::new(&args[3]))?,
+            &read_identity(Path::new(&args[4]))?,
+        )?
+    } else if op == "editor-catalog-states" {
+        editor_io::revision_catalog_states(path, args[2].to_str().ok_or("invalid catalog digest")?)?
     } else if op == "editor-catalog-create" {
         editor_io::create_revision_catalog(
             path,
@@ -852,6 +861,8 @@ fn run() -> Result<(), String> {
                 | "editor-catalog-create"
                 | "editor-catalog-inspect"
                 | "editor-catalog-verify"
+                | "editor-catalog-states"
+                | "editor-catalog-states-encrypted"
                 | "editor-catalog-create-encrypted"
                 | "editor-catalog-inspect-encrypted"
                 | "editor-catalog-verify-encrypted"

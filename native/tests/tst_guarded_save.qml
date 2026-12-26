@@ -23,7 +23,8 @@ Item{
    tryVerify(()=>dialog.visible)
    let button=findChild(dialog,"confirmGuardedSave")
    let consent=findChild(dialog,"replaceConsent")
-   dialog.backup="file://"+GMD_SAVE_BACKUP
+   // A free name beside the document is suggested; an existing file never is.
+   verify(/backup( [0-9]+)?\.gmd$/.test(decodeURIComponent(dialog.backup))&&dialog.receipt.toString().endsWith(".gmdtxn"));dialog.backup="file://"+GMD_SAVE_BACKUP
    dialog.receipt="file://"+GMD_SAVE_RECEIPT
    verify(!button.enabled)
    consent.checked=true;verify(button.enabled)
@@ -35,7 +36,8 @@ Item{
    verify(!editorController.busy)
    action.trigger();tryVerify(()=>dialog.visible)
    verify(!consent.checked)
-   dialog.backup="file://"+GMD_SAVE_BACKUP
+   // A free name beside the document is suggested; an existing file never is.
+   verify(/backup( [0-9]+)?\.gmd$/.test(decodeURIComponent(dialog.backup))&&dialog.receipt.toString().endsWith(".gmdtxn"));dialog.backup="file://"+GMD_SAVE_BACKUP
    dialog.receipt="file://"+GMD_SAVE_RECEIPT
    consent.checked=true;button.clicked()
    tryVerify(()=>!editorController.busy,10000)
@@ -48,7 +50,7 @@ Item{
     editorController.replaceLocalConfirmed("file://"+GMD_SAVE_BACKUP2,"file://"+GMD_SAVE_RECEIPT2,true)
     verify(!editorController.busy)
     editorController.checkpoint(recoveryPath)
-    tryVerify(()=>!editorController.busy&&editorController.recoveryNotice.includes("verified"),10000)
+    tryVerify(()=>!editorController.busy&&editorController.recoveryNotice.includes("Recovery copy saved"),10000)
     verify(editorController.replacementUncertain);verify(editorController.dirty);verify(!editorController.valid)
     return
    }

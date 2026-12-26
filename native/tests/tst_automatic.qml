@@ -20,12 +20,16 @@ Item{
    compare(editorController.automaticCount,0)
    editorController.enableAutomatic("https://example.invalid",GMD_RECIPIENT,10)
    verify(!editorController.automaticEnabled)
-   let dialog=findChild(window,"autoRecoveryDialog")
+   let dialog=findChild(window,"recoveryPanel")
    dialog.chosen="file://"+autoDirectory
    dialog.open();tryVerify(()=>dialog.visible)
-   findChild(dialog,"autoRecipients").text=GMD_RECIPIENT
-   findChild(dialog,"autoSeconds").value=10
-   findChild(dialog,"confirmAutoRecovery").clicked()
+   let toggle=findChild(dialog,"automaticRecovery"),ask=findChild(window,"autoKeysAsk")
+   verify(!toggle.enabled&&!toggle.on)
+   ask.open();tryVerify(()=>ask.opened);verify(!findChild(ask,"confirmAutoKeys").enabled)
+   findChild(ask,"autoRecipients").text=GMD_RECIPIENT;findChild(ask,"confirmAutoKeys").clicked();tryVerify(()=>!ask.visible)
+   compare(dialog.keys,GMD_RECIPIENT);dialog.seconds=10
+   verify(toggle.enabled);toggle.clicked()
+   verify(toggle.on)
    verify(editorController.automaticEnabled)
    compare(editorController.automaticCount,0)
    // Real timer, not a simulated tick, for first copy.
@@ -42,7 +46,7 @@ Item{
     tryVerify(()=>editorController.valid,10000)
    }
    verify(!editorController.automaticEnabled)
-   verify(editorController.automaticNotice.includes("16-copy limit"))
+   verify(editorController.automaticNotice.includes("stopped after 16"))
    source.insert(source.length,"\nnot checkpointed")
    verify(checkpointTest.pulseCheckpoint())
    compare(editorController.automaticCount,16)
@@ -50,7 +54,7 @@ Item{
    // User can explicitly re-enable and stop without deleting old copies.
    editorController.enableAutomatic("file://"+autoDirectory,GMD_RECIPIENT,60)
    verify(editorController.automaticEnabled)
-   findChild(window,"automaticRecovery").trigger()
+   findChild(window,"automaticRecovery").clicked()
    verify(!editorController.automaticEnabled)
    verify(checkpointTest.pulseCheckpoint())
    compare(editorController.automaticCount,0)

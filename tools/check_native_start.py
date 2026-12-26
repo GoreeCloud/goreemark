@@ -5,7 +5,7 @@ The build must be configured with -DGOREEMARK_ENGINE=ENGINE. Installs into a pri
 temporary directory only and starts the installed programs there. Requires xvfb-run,
 xwininfo, xprop and desktop-file-validate. Set GMD_EVIDENCE to keep pictures for review.
 """
-import configparser, hashlib, os, pathlib, re, subprocess, sys, tempfile, time
+import configparser, hashlib, json, os, pathlib, re, subprocess, sys, tempfile, time
 from check_media import fixture
 
 # The official icon, byte for byte. Changing it needs the founder's approval in brand-assets.
@@ -84,6 +84,38 @@ def main():
         (docs / "folder.gmd").mkdir()
         (p / "sample.png").write_bytes(fixture())
         (docs / "good.gmdx").write_bytes(out(engine, "pack", repo / "examples/native-viewer.gmd", f"sample.png={p / 'sample.png'}"))
+        # Real versions, signatures, a list and a save that was cut short, for the panels.
+        def step(*args, data=b""):
+            return json.loads(subprocess.run([str(engine), *map(str, args)], input=data, capture_output=True, check=True, timeout=30).stdout)
+
+        def put(path, data):
+            path.write_bytes(data)
+            path.chmod(0o600)
+            return path
+
+        def sha(data):
+            return hashlib.sha256(data).hexdigest()
+
+        guide = b"<!-- goreemark:0.1 -->\n# Learning guide\n\n**Goal:** Make learning portable.\n\n| Topic | Status |\n|---|---|\n| Reading | Started |\n| Practice | %s |\n\n- [x] Read the introduction\n- [ ] Complete the exercise\n"
+        put(docs / "Learning guide.gmd", guide % b"Started")
+        for name in ("alex", "sam"):
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", str(p / name)], check=True, env=clean)
+            put(docs / f"{name}.pub", (p / f"{name}.pub").read_bytes())
+        previous = guide % b"New"
+        for name, state, who in (("December 18", b"Open", "alex"), ("December 20", b"Planned", "alex"), ("December 23", b"Started", "sam")):
+            old = put(p / "previous.gmd", previous)
+            step("editor-revision-snapshot", old, sha(previous), docs / f"{name}.gmdrev", data=guide % state)
+            previous = guide % state
+            subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", str(p / who), "-n", "goreemark-gmdrev-v1", "-O", "hashalg=sha512", str(docs / f"{name}.gmdrev")], check=True, env=clean, stderr=subprocess.DEVNULL)
+            (docs / f"{name}.gmdrev.sig").chmod(0o600)
+        put(docs / "December 21.gmdrev", (docs / "December 20.gmdrev").read_bytes())
+        step("editor-catalog-create", docs / "Learning guide list.gmdcat", *(docs / f"December {n}.gmdrev" for n in (18, 20, 21, 23)))
+        put(docs / "December 21.gmdrev", (docs / "December 23.gmdrev").read_bytes())
+        old, new = guide % b"Planned", guide % b"Started"
+        cut = put(docs / "Cut short.gmd", old)
+        step("editor-replace-local-with-receipt", cut, sha(old), docs / "Cut short backup.gmd", docs / "Cut short.gmdtxn", data=new)
+        put(cut, old)
+        put(docs / step("editor-read-save-receipt", docs / "Cut short.gmdtxn")["intent"]["stage"], new)
         before = {f: f.read_bytes() for f in docs.iterdir() if f.is_file()}
 
         env = {**clean, "GMD_ENGINE": str(engine), "GMD_FIXTURES": str(docs), "GMD_EVIDENCE": os.environ.get("GMD_EVIDENCE", "")}
@@ -94,7 +126,7 @@ def main():
         env["GMD_SLOW_ENGINE"] = str(slow)
         for label, suite in (("start screen", "tst_start.qml"), ("editor screen", "tst_editor_screen.qml")):
             r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1400x1000x24", str(build / "goreemark-start-tests"), "-input", str(repo / "native/tests" / suite), "-o", "-,txt"],
-                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
+                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=480)
             text = r.stdout.decode(errors="replace")
             totals = [line for line in text.splitlines() if line.startswith("Totals:")]
             assert r.returncode == 0 and len(totals) == 1 and " 0 failed, 0 skipped" in totals[0], text

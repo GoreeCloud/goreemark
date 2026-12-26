@@ -9,7 +9,14 @@ Item{
   name:"EditorScreen";when:windowShown
   property var launcher:null
   property var window:null
-  readonly property var commands:["documentIdentity","guardedSave","revisionHistory","revisionSnapshot","encryptedRevision","revisionCatalogs","plainRecovery","restorePlain","encryptedRecovery","restoreEncrypted","automaticRecovery","transactionRecovery"]
+  readonly property var commands:["revisionHistory","recovery","documentIdentity","guardedSave"]
+  readonly property var questions:["guardedSaveDialog","snapshotConfirm","encryptedSnapshot","protectedAction","signedRevision","catalogKeys","autoKeysAsk","encryptedCopyDialog","restorePrompt","encryptedRestoreDialog","transactionConfirm","closePrompt"]
+  // Everything that can be done, and the panel it is in.
+  readonly property var places:({
+   historyDialog:["revisionSnapshot","encryptedRevision","openVersion","openAnother","compareVersion","restoreHistory","exportEncryptedHistory","verifySignedRevision","verifySignedHistory","revisionCatalogs"],
+   signedHistory:["addSignedRevision","removeSignedRevision","confirmSignedHistory","addMore","startOver"],
+   catalogDialog:["createCatalog","openCatalog","verifyCatalog","verifyEncryptedCatalog"],catalogCreate:["chooseVersions","confirmCatalogCreate"],
+   recoveryPanel:["automaticRecovery","encryptedRecovery","plainRecovery","restoreRecovery","transactionRecovery"],transactionDialog:["openNote","inspectTransaction","recoverCopy"],identityDialog:["confirmIdentity"]})
   function init(){failOnWarning(/.*/)}
   function cleanup(){if(window){window.discardApproved=true;window.close();window.destroy();window=null}wait(0);if(launcher){launcher.destroy();launcher=null}}
   function show(engine,file,properties){
@@ -63,7 +70,8 @@ Item{
    // A command starts from the keyboard alone.
    keyClick(Qt.Key_F10);tryVerify(()=>menu.opened)
    for(let i=0;i<menu.count&&menu.itemAt(menu.currentIndex)?.action?.objectName!=="revisionHistory";++i)keyClick(Qt.Key_Down)
-   keyClick(Qt.Key_Return);tryVerify(()=>item("historyDialog").opened);item("historyDialog").close()
+   keyClick(Qt.Key_Return);tryVerify(()=>item("historyDialog").opened)
+   keyClick(Qt.Key_Escape);tryVerify(()=>!item("historyDialog").opened);verify(item("source").activeFocus||row.width<720)
   }
   // Letters typed while the engine checks an earlier draft are kept and checked afterwards.
   function test_typingWhileChecking(){
@@ -79,8 +87,8 @@ Item{
    const made=show(slowEnginePath,"good.gmd");const state=item("previewState"),source=item("source")
    compare(state.documentModel.blocks[0].text,"Start")
    source.insert(source.length,"\nMore\n");verify(!made.documentModel.blocks)
-   compare(state.documentModel.blocks[0].text,"Start");compare(state.trust,"Updating the preview…")
-   tryVerify(()=>made.valid,10000);compare(state.documentModel.blocks.length,3);verify(state.trust.startsWith("Validated"))
+   compare(state.documentModel.blocks[0].text,"Start");compare(state.trust,"Preview, updating…")
+   tryVerify(()=>made.valid,10000);compare(state.documentModel.blocks.length,3);compare(state.trust,"Preview")
    source.insert(0,"broken ");tryVerify(()=>made.error!==""&&!made.busy,10000)
    verify(!state.documentModel.blocks);verify(state.trust.startsWith("No preview"));verify(item("status").text.startsWith("Problem: "));picture("editor-problem-text")
   }
@@ -91,15 +99,95 @@ Item{
    for(const pair of [[editor.ink,editor.canvas,7],[editor.ink,editor.bar,7],[editor.soft,editor.bar,4.5],[editor.ink,editor.tint,7],[editor.accent,editor.tint,4.5],[editor.canvas,editor.accent,4.5],[editor.accent,window.palette.window,4.5]])
     verify(contrast(pair[0],pair[1])>=pair[2],pair[0]+" on "+pair[1]+" "+contrast(pair[0],pair[1]))
    picture("editor-"+row.tag)
-   // Every dialog uses the same colors.
    const p=window.palette;verify(contrast(p.buttonText,p.button)>=7);verify(contrast(p.text,p.base)>=7);verify(contrast(p.placeholderText,p.base)>=4.5)
-   for(const name of ["guardedSaveDialog","identityDialog","historyDialog","catalogDialog","transactionDialog","encryptedCopyDialog","encryptedRestoreDialog","autoRecoveryDialog","signedHistory","closePrompt"]){
-    const dialog=item(name);dialog.open();tryVerify(()=>dialog.opened)
-    const labels=all(dialog.contentItem,x=>x instanceof Label&&x.text!==""&&x.enabled);verify(labels.length>0,name)
-    for(const label of labels)verify(contrast(label.color,p.window)>=4.5||contrast(label.color,p.button)>=4.5,name+": "+label.text+" "+label.color)
-    for(const b of all(dialog.contentItem,x=>typeof x.clicked==="function"&&x.text!==""&&x.checkable===false))compare(b.opacity<1,!b.enabled,name+": "+b.text)
-    picture("dialog-"+row.tag+"-"+name);dialog.close();tryVerify(()=>!dialog.visible)
+   for(const pair of [[editor.ink,editor.plus,7],[editor.ink,editor.minus,7],[editor.good,editor.canvas,4.5],[editor.field,editor.canvas,3],[editor.edge,editor.canvas,2.5]])
+    verify(contrast(pair[0],pair[1])>=pair[2],pair[0]+" on "+pair[1]+" "+contrast(pair[0],pair[1]))
+   for(const name of questions){
+    const ask=item(name);ask.open();tryVerify(()=>ask.opened);verify(ask.title!=="")
+    waitForPolish(window);wait(100);inside(ask,window.contentItem);clearText(ask.contentItem,ask.background.color,name)
+    if(["guardedSaveDialog","encryptedSnapshot","protectedAction","signedRevision","closePrompt"].includes(name))picture("ask-"+row.tag+"-"+name)
+    keyClick(Qt.Key_Escape);tryVerify(()=>!ask.visible)
    }
+  }
+  // Every text can be read on its ground, and a command that is off looks off.
+  function clearText(root,ground,name){
+   for(const label of all(root,x=>x instanceof Label&&x.text!==""&&x.enabled)){
+    let back=ground;for(let at=label;at&&at!==root;at=at.parent)if(at.color!==undefined&&at.radius!==undefined&&at.color.a===1){back=at.color;break}
+    for(let at=label.parent;at&&at!==root;at=at.parent)if(at.background&&at.background.color!==undefined&&at.background.color.a===1){back=at.background.color;break}
+    verify(contrast(label.color,back)>=4.5,name+": "+label.text+" "+label.color+" on "+back)
+   }
+   for(const b of all(root,x=>typeof x.clicked==="function"&&x.text!==""&&x.on===undefined))compare(b.opacity<1||(b.background?b.background.opacity<1:false),!b.enabled,name+": "+b.text)
+  }
+  function spread(root,spacing){if(typeof root.clicked==="function"&&root.font!==undefined)root.font.letterSpacing=spacing;for(let i=0;root.children&&i<root.children.length;++i)spread(root.children[i],spacing)}
+  function test_questions_data(){return [{tag:"small",spacing:0},{tag:"wide-letters",spacing:1.6}]}
+  function test_questions(row){
+   show(enginePath,"good.gmd",{width:320,height:420})
+   for(const name of questions){
+    const ask=item(name);ask.open();tryVerify(()=>ask.opened);if(row.spacing)spread(ask.background.parent,row.spacing);waitForPolish(window);wait(150)
+    inside(ask,window.contentItem);verify(ask.width<=window.width&&ask.height<=window.height,name)
+    for(const b of all(ask.background.parent,x=>x.objectName==="askNo"||x.objectName!==""&&x.objectName===ask.yesName)){const y=b.mapToItem(ask.background.parent,0,0).y;verify(y>=0&&y+b.height<=ask.height+.5,name+": "+b.text+" "+y)}
+    if(name==="guardedSaveDialog")picture("ask-"+row.tag+"-"+name)
+    ask.close();tryVerify(()=>!ask.visible)
+   }
+  }
+  // Nothing a person can press lies outside the box or shows only part of its words.
+  function inside(box,frame){
+   const root=box.contentItem&&box.background?box.background.parent:box
+   for(const b of all(root,x=>typeof x.clicked==="function")){
+    const x=b.mapToItem(root,0,0).x;verify(x>=-.5&&x+b.width<=root.width+.5,(b.text||b.says)+" "+x+" "+b.width+" "+root.width);verify(b.width+.5>=Math.min(b.implicitWidth,root.width-48),b.text+" "+b.width+" "+b.implicitWidth);verify(b.height>=40||b.width<60,b.text)
+   }
+  }
+  function test_places(){
+   show(enginePath,"good.gmd")
+   for(const place in places){const panel=item(place);for(const name of places[place])verify(findChild(panel,name)!==null,place+": "+name)}
+  }
+  function press(name){const b=item(name);verify(b.visible,name);verify(b.enabled,name);b.clicked()}
+  function local(name){return fixtures+encodeURIComponent(name)}
+  function idle(){tryVerify(()=>!launcher.controller.busy,10000)}
+  function test_panels_data(){return [
+   {tag:"light",dark:false,width:1100,height:760},{tag:"dark",dark:true,width:1100,height:760},{tag:"narrow",dark:false,width:390,height:860},{tag:"narrow-dark",dark:true,width:390,height:860},{tag:"smallest",dark:false,width:320,height:420},{tag:"wide-letters",dark:false,width:320,height:420,spacing:1.6}]}
+  function test_panels(row){
+   const made=show(enginePath,"Learning%20guide.gmd",{dark:row.dark,width:row.width,height:row.height});const text=item("source").text,wide=row.width>=720
+   if(row.spacing)for(const name in places)spread(item(name),row.spacing) // Before they open, as with a wider font.
+   const view=item("writing");let editor=view;while(editor&&editor.accent===undefined)editor=editor.parent
+   function look(name,picked){
+    waitForRendering(window.contentItem);wait(50);const panel=item(name);if(row.spacing){spread(panel,row.spacing);waitForPolish(window);wait(150)}
+    verify(panel.opened&&panel.visible,name);if(!made.busy)verify(!made.status.startsWith("Working"),name+": "+made.status)
+    compare(view.visible,wide);verify(panel.width<=(wide?440:row.width)+.5&&panel.width>=Math.min(320,row.width)-.5)
+    inside(panel,window.contentItem);clearText(panel,editor.canvas,name);picture("panel-"+row.tag+"-"+picked)
+   }
+   item("revisionHistory").trigger();look("historyDialog","versions-empty")
+   made.inspectRevision(local("bad.gmd"));idle();verify(made.historyProblem);look("historyDialog","versions-problem")
+   made.inspectRevision(local("December 20.gmdrev"));idle();compare(item("historyHeading").text,"December 20");verify(!made.historyProblem);look("historyDialog","version")
+   made.compareRevision(local("December 23.gmdrev"));idle();compare(item("historyHeading").text,"December 20 and December 23");compare(item("historySentence").text,"One line is different. The rest is the same.");look("historyDialog","versions")
+   verify(!item("historyDetails").visible);findChild(item("historyDialog"),"historyTechnical").checked=true;tryVerify(()=>item("historyDetails").visible);findChild(item("historyDialog"),"historyTechnical").checked=false
+   press("verifySignedHistory");look("signedHistory","signed-add")
+   const signed=item("signedHistory")
+   for(const v of [["December 18","alex"],["December 20","alex"],["December 23","sam"]]){signed.record=local(v[0]+".gmdrev");signed.signature=local(v[0]+".gmdrev.sig");signed.key=local(v[1]+".pub");press("addSignedRevision")}
+   look("signedHistory","signed-ready");press("confirmSignedHistory");idle();compare(item("signedResult").text,"All 3 versions match their signatures");look("signedHistory","signed")
+   findChild(signed,"panelBack").clicked();tryVerify(()=>item("historyDialog").opened);compare(signed.items.length,0);verify(!made.signedChain.entries)
+   press("revisionCatalogs");look("catalogDialog","lists-empty")
+   made.inspectCatalog(local("Learning guide list.gmdcat"));idle();compare(item("catalogSentence").text,"Not checked yet.");look("catalogDialog","list")
+   press("verifyCatalog");idle();verify(!made.catalogVerified);compare(item("catalogSentence").text,"One of them needs a look.")
+   compare(findChild(item("catalogRows").itemAt(2),"catalogRecordState").text,"Changed after the list was made");compare(findChild(item("catalogRows").itemAt(1),"catalogRecordState").text,"Same as when the list was made");look("catalogDialog","list-changed")
+   press("createCatalog");const make=item("catalogCreate");make.records=[local("December 18.gmdrev"),local("December 20.gmdrev"),local("December 23.gmdrev")];look("catalogCreate","make-list");verify(!item("confirmCatalogCreate").enabled)
+   make.records=[local("December 18.gmdrev"),local("locked.gmdrev.age")];verify(make.mixed);make.destination=local("x.gmdcat");verify(!item("confirmCatalogCreate").enabled)
+   make.records=[local("locked.gmdrev.age")];verify(make.sealed&&!make.mixed);compare(make.destination.toString(),"");look("catalogCreate","make-locked-list")
+   findChild(make,"panelClose").clicked();tryVerify(()=>editor.panel==="");verify(!made.catalog.catalog_sha256);compare(make.records.length,0)
+   // Recovery, off and then on.
+   item("recovery").trigger();look("recoveryPanel","recovery-off");const recovery=item("recoveryPanel")
+   verify(!item("automaticRecovery").enabled&&!item("encryptedRecovery").enabled)
+   item("source").insert(text.length,"\nMore\n");tryVerify(()=>made.valid&&made.dirty,10000);verify(item("encryptedRecovery").enabled&&item("plainRecovery").enabled)
+   recovery.chosen=fixtures+"folder.gmd";recovery.keys="age1";verify(item("automaticRecovery").enabled);press("automaticRecovery");verify(!made.automaticEnabled);verify(item("autoNotice").visible);look("recoveryPanel","recovery-problem")
+   press("transactionRecovery");look("transactionDialog","cut-short-empty")
+   made.readReceipt(local("Cut short.gmdtxn"));idle();look("transactionDialog","cut-short-note");press("inspectTransaction");idle();compare(item("transactionResult").text,"Nothing is lost");verify(item("recoverCopy").enabled);look("transactionDialog","cut-short")
+   keyClick(Qt.Key_Escape);tryVerify(()=>recovery.opened);verify(!made.transactionIntent.record_sha256);keyClick(Qt.Key_Escape);tryVerify(()=>editor.panel==="")
+   item("documentIdentity").trigger();verify(!item("confirmIdentity").enabled&&item("identitySaveFirst").visible);look("identityDialog","details")
+   // Opening another panel closes the first one completely.
+   made.saveIdentityCopy("https://example.invalid/x.gmd","assign");verify(made.identityProblem);item("revisionHistory").trigger();verify(item("historyDialog").opened);compare(made.identityNotice,"")
+   if(wide){editor.view("read");compare(editor.panel,"versions");verify(item("preview").visible);editor.view("both")}else editor.view("write")
+   compare(editor.panel,"");verify(item("source").visible);compare(item("preview").visible,wide)
+   compare(item("source").text,text+"\nMore\n");verify(made.dirty&&made.valid)
   }
  }
 }

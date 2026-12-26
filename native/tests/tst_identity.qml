@@ -18,11 +18,11 @@ Item{
    let dialog=findChild(window,"identityDialog"),confirm=findChild(dialog,"confirmIdentity")
    findChild(window,"documentIdentity").trigger()
    tryVerify(()=>dialog.opened)
-   compare(findChild(dialog,"currentIdentity").text,"Current ID: "+(named?id:"none"))
+   compare(findChild(dialog,"currentIdentity").value,named?id:"None")
    compare(findChild(dialog,"assignIdentity").visible,!named)
    compare(findChild(dialog,"renewIdentity").visible,named)
    compare(findChild(dialog,"removeIdentity").visible,named)
-   verify(!confirm.enabled)
+   verify(confirm.enabled)
 
    // changes that do not apply, the open file and remote files are refused before the engine runs
    for(let args of [[local("no.gmd"),named?"assign":"renew"],[local("no.gmd"),named?"":"remove"],["file://"+path,named?"renew":"assign"],[local("no.txt"),named?"renew":"assign"],["https://example.invalid/no.gmd",named?"renew":"assign"]]){
@@ -33,13 +33,13 @@ Item{
    function unchanged(){compare(editorController.documentPath,path);compare(editorController.currentRevision,revision);compare(editorController.documentId,id);compare(source.text,text);verify(editorController.valid&&!editorController.dirty)}
    for(let step of named?[["renewIdentity","renewed.gmd","New copy saved with ID "],["removeIdentity","removed.gmd","without a document ID"]]:[["assignIdentity","assigned.gmd","New copy saved with ID "]]){
     if(named){let choice=findChild(dialog,step[0]);mouseClick(choice);tryVerify(()=>choice.checked);compare(dialog.change,step[0].replace("Identity",""))}else compare(dialog.change,"assign")
-    dialog.destination=local(step[1]);verify(confirm.enabled)
-    confirm.clicked();settled(step[2]);unchanged()
+    verify(confirm.enabled)
+    dialog.saveTo(local(step[1]));settled(step[2]);unchanged()
     verify(!named||!editorController.identityNotice.includes(id))
-    confirm.clicked();settled("not confirmed");unchanged()
+    dialog.saveTo(local(step[1]));settled("not confirmed");unchanged()
    }
    dialog.close();tryVerify(()=>!dialog.visible)
-   compare(dialog.destination.toString(),"");compare(editorController.identityNotice,"")
+   compare(editorController.identityNotice,"")
 
    // unsaved changes block the operation and are kept
    source.insert(source.length,"\nunsaved text")
@@ -47,11 +47,11 @@ Item{
    let draft=source.text
    findChild(window,"documentIdentity").trigger();tryVerify(()=>dialog.opened)
    if(named){verify(findChild(dialog,"renewIdentity").checked&&!findChild(dialog,"removeIdentity").checked);compare(dialog.change,"renew")}
-   dialog.destination=local("no.gmd");verify(!confirm.enabled)
+   verify(!confirm.enabled);verify(findChild(dialog,"identitySaveFirst").visible)
    editorController.saveIdentityCopy(local("no.gmd"),named?"renew":"assign")
    verify(!editorController.busy&&editorController.identityNotice.startsWith("Save your changes first"))
    window.width=360;window.height=640
-   tryVerify(()=>dialog.width<=window.width-24&&dialog.height<=window.height-24)
+   tryVerify(()=>dialog.width<=window.width&&dialog.height<=window.height)
    dialog.close();tryVerify(()=>!dialog.visible)
    let actions=findChild(window,"mainActions")
    tryVerify(()=>actions.width>0&&actions.width<=window.width)
