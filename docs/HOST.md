@@ -75,6 +75,21 @@ Check it with:
 python3 tools/check_native_start.py ENGINE BUILD
 ```
 
+### With its own Qt (dev.48)
+
+Add `-DGOREEMARK_WITH_QT=ON` when configuring, and the installation also carries the parts of Qt that both programs need, about 120 MB. They then start without a Qt SDK, on X11 and on Wayland. Debugging, network, embedded-screen and test parts of Qt are left out.
+
+This is a folder for one's own computers, for trying the programs on a real desktop. It is not yet a package for others: it has no signature and no updates, it needs the usual libraries of a current desktop, and giving Qt to others brings duties that are not settled. See [THIRD-PARTY.md](THIRD-PARTY.md).
+
+```sh
+cmake -S native -B BUILD -DCMAKE_PREFIX_PATH=/absolute/Qt/6.12.0/gcc_64 -DCMAKE_BUILD_TYPE=Release -DGOREEMARK_ENGINE=/absolute/target/release/goreemark -DGOREEMARK_WITH_QT=ON
+cmake --build BUILD
+cmake --install BUILD --prefix /absolute/private/prefix
+python3 tools/check_native_folder.py /absolute/private/prefix
+```
+
+The check starts both programs from the folder without a Qt SDK in their environment. It reads which files they have loaded and fails if any part of Qt comes from somewhere else, if an unwanted part is there, or if others could change a file.
+
 The check installs into a private temporary directory, validates the menu entries and starts the installed programs under Xvfb. It does not cover a real desktop session, Wayland, a real file chooser or a screen reader.
 
 ## Hosted native checks

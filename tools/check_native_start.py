@@ -44,6 +44,11 @@ def started(program, title, *args, engine=None):
             raise AssertionError(f"{program.name}: no window or engine")
         time.sleep(1)
         assert p.poll() is None, p.communicate()
+        # A folder that carries its own Qt uses no other one.
+        own = program.parent.parent
+        if (own / "lib").is_dir():
+            loaded = {line.split()[-1] for line in pathlib.Path(f"/proc/{p.pid}/maps").read_text().splitlines() if re.search(r"libQt6|/plugins/|/qml/", line)}
+            assert any("libqxcb" in f for f in loaded) and all(f.startswith(f"{own}/") for f in loaded), loaded
         return out("xprop", "-id", found, "WM_CLASS", "_NET_WM_ICON", "_KDE_NET_WM_DESKTOP_FILE").decode(errors="replace")
     finally:
         p.terminate()
