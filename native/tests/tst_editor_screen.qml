@@ -9,11 +9,12 @@ Item{
   name:"EditorScreen";when:windowShown
   property var launcher:null
   property var window:null
-  readonly property var commands:["revisionHistory","recovery","documentIdentity","guardedSave"]
-  readonly property var questions:["guardedSaveDialog","snapshotConfirm","encryptedSnapshot","protectedAction","signedRevision","catalogKeys","autoKeysAsk","encryptedCopyDialog","restorePrompt","encryptedRestoreDialog","transactionConfirm","closePrompt"]
+  readonly property var commands:["saveCopy","revisionHistory","recovery","documentIdentity"]
+  readonly property var questions:["changedAsk","unfinishedAsk","deleteEarlierAsk","snapshotConfirm","encryptedSnapshot","protectedAction","signedRevision","catalogKeys","autoKeysAsk","encryptedCopyDialog","restorePrompt","encryptedRestoreDialog","transactionConfirm","closePrompt"]
   // Everything that can be done, and the panel it is in.
   readonly property var places:({
-   historyDialog:["revisionSnapshot","encryptedRevision","openVersion","openAnother","compareVersion","restoreHistory","exportEncryptedHistory","verifySignedRevision","verifySignedHistory","revisionCatalogs"],
+   historyDialog:["keepEarlier","showAllEarlier","deleteEarlier","revisionSnapshot","encryptedRevision","openVersion","openAnother","compareVersion","restoreHistory","exportEncryptedHistory","verifySignedRevision","verifySignedHistory","revisionCatalogs"],
+   earlierPanel:["bringBack","copyEarlier"],otherPanel:["otherCopy","otherReplace"],
    signedHistory:["addSignedRevision","removeSignedRevision","confirmSignedHistory","addMore","startOver"],
    catalogDialog:["createCatalog","openCatalog","verifyCatalog","verifyEncryptedCatalog"],catalogCreate:["chooseVersions","confirmCatalogCreate"],
    recoveryPanel:["automaticRecovery","encryptedRecovery","plainRecovery","restoreRecovery","transactionRecovery"],transactionDialog:["openNote","inspectTransaction","recoverCopy"],identityDialog:["confirmIdentity"]})
@@ -105,9 +106,47 @@ Item{
    for(const name of questions){
     const ask=item(name);ask.open();tryVerify(()=>ask.opened);verify(ask.title!=="")
     waitForPolish(window);wait(100);inside(ask,window.contentItem);clearText(ask.contentItem,ask.background.color,name)
-    if(["guardedSaveDialog","encryptedSnapshot","protectedAction","signedRevision","closePrompt"].includes(name))picture("ask-"+row.tag+"-"+name)
-    keyClick(Qt.Key_Escape);tryVerify(()=>!ask.visible)
+    if(["encryptedSnapshot","protectedAction","signedRevision","closePrompt"].includes(name))picture("ask-"+row.tag+"-"+name)
+    keyClick(Qt.Key_Escape)
+    // The question after a stopped save needs an answer.
+    if(name==="unfinishedAsk"){wait(100);verify(ask.visible);ask.close()}
+    tryVerify(()=>!ask.visible)
    }
+  }
+  // Everything around Save, with real earlier texts, and each question at the moment it comes.
+  function test_saving_data(){return test_panels_data()}
+  function test_saving(row){
+   const size={dark:row.dark,width:row.width,height:row.height},wide=row.width>=720,place="save/"+row.tag+"/Learning%20guide.gmd"
+   let editor
+   function begin(engine,file){
+    cleanup()
+    const made=show(engine,file,size);editor=item("writing");while(editor&&editor.accent===undefined)editor=editor.parent
+    if(row.spacing){for(const name in places)spread(item(name),row.spacing);spread(item("notSaved"),row.spacing)}
+    return made
+   }
+   function look(name,picked){
+    waitForRendering(window.contentItem);waitForPolish(window);wait(100);const part=item(name);if(row.spacing){spread(part.background?part.background.parent:part,row.spacing);waitForPolish(window);wait(150)}
+    inside(part,window.contentItem);clearText(part.contentItem||part,part.background?part.background.color:name==="notSaved"?editor.tint:editor.canvas,name);picture("save-"+row.tag+"-"+picked)
+   }
+   let made=begin(enginePath,place);const text=item("source").text;verify(made.saveable);verify(!item("save").enabled)
+   item("revisionHistory").trigger();tryVerify(()=>made.earlier.length===4&&!made.busy,10000);look("historyDialog","earlier")
+   compare(item("earlierRows").count,3);press("showAllEarlier");compare(item("earlierRows").count,4);press("showAllEarlier")
+   compare(made.earlier[0].changed,1);item("earlierRows").itemAt(0).clicked();tryVerify(()=>item("earlierPanel").opened&&!!made.earlierText.id&&!made.busy,10000);look("earlierPanel","one")
+   findChild(item("earlierPanel"),"panelBack").clicked();tryVerify(()=>item("historyDialog").opened&&!made.busy);press("deleteEarlier");tryVerify(()=>item("deleteEarlierAsk").opened);look("deleteEarlierAsk","delete")
+   keyClick(Qt.Key_Escape);tryVerify(()=>!item("deleteEarlierAsk").visible);editor.closePanel();compare(made.earlier.length,0)
+   // Saved, with the moment of the icon.
+   item("source").insert(text.length,"- [ ] Plan the next week\n");verify(item("save").enabled);picture("save-"+row.tag+"-writing");item("save").trigger()
+   const mark=item("savedMark");tryVerify(()=>mark.playing||mark.still,10000);if(row.tag==="light"){mark.still=false;for(const at of [120,260,260,260]){wait(at);if(evidenceDirectory!=="")grabImage(window.contentItem).save(evidenceDirectory+"/moment-"+Math.round(100*mark.third)+"-"+Math.round(100*mark.up)+".png")}}
+   tryVerify(()=>!mark.playing,3000);tryVerify(()=>!made.busy&&!made.dirty,10000);verify(item("documentState").text.startsWith("Saved at "));picture("save-"+row.tag+"-saved")
+   // It stays still when less movement is asked for.
+   mark.still=true;mark.play();verify(!mark.playing)
+   made=begin(fullEnginePath,place);item("source").insert(text.length,"More\n");item("save").trigger();tryVerify(()=>made.saveProblem==="full"&&!made.busy,10000);look("notSaved","not-saved");verify(item("notSaved").height<row.height*.6)
+   window.close();tryVerify(()=>item("closePrompt").opened);compare(item("closePrompt").title,"Save before you close?");look("closePrompt","closing");keyClick(Qt.Key_Escape);tryVerify(()=>!item("closePrompt").visible)
+   made=begin(changedEnginePath,place);item("source").insert(text.length,"More\n");item("save").trigger();tryVerify(()=>item("changedAsk").opened,10000);look("changedAsk","changed")
+   press("changedCompare");tryVerify(()=>item("otherPanel").opened&&!!item("otherPanel").difference.detail&&!made.busy,10000);look("otherPanel","other");verify(!item("changedAsk").visible)
+   keyClick(Qt.Key_Escape);tryVerify(()=>editor.panel==="");verify(made.dirty&&made.valid)
+   made=begin(enginePath,"save/Stopped.gmd");tryVerify(()=>item("unfinishedAsk").opened,5000);look("unfinishedAsk","stopped")
+   item("unfinishedAsk").close();made=begin(enginePath,"save/Locked.gmd");verify(!made.saveable);compare(item("save").text,"Save a copy");picture("save-"+row.tag+"-locked")
   }
   // Every text can be read on its ground, and a command that is off looks off.
   function clearText(root,ground,name){
@@ -126,7 +165,7 @@ Item{
     const ask=item(name);ask.open();tryVerify(()=>ask.opened);if(row.spacing)spread(ask.background.parent,row.spacing);waitForPolish(window);wait(150)
     inside(ask,window.contentItem);verify(ask.width<=window.width&&ask.height<=window.height,name)
     for(const b of all(ask.background.parent,x=>x.objectName==="askNo"||x.objectName!==""&&x.objectName===ask.yesName)){const y=b.mapToItem(ask.background.parent,0,0).y;verify(y>=0&&y+b.height<=ask.height+.5,name+": "+b.text+" "+y)}
-    if(name==="guardedSaveDialog")picture("ask-"+row.tag+"-"+name)
+    if(name==="closePrompt")picture("ask-"+row.tag+"-"+name)
     ask.close();tryVerify(()=>!ask.visible)
    }
   }
@@ -156,7 +195,7 @@ Item{
     compare(view.visible,wide);verify(panel.width<=(wide?440:row.width)+.5&&panel.width>=Math.min(320,row.width)-.5)
     inside(panel,window.contentItem);clearText(panel,editor.canvas,name);picture("panel-"+row.tag+"-"+picked)
    }
-   item("revisionHistory").trigger();look("historyDialog","versions-empty")
+   item("revisionHistory").trigger();look("historyDialog","versions-empty");tryVerify(()=>!made.busy)
    made.inspectRevision(local("bad.gmd"));idle();verify(made.historyProblem);look("historyDialog","versions-problem")
    made.inspectRevision(local("December 20.gmdrev"));idle();compare(item("historyHeading").text,"December 20");verify(!made.historyProblem);look("historyDialog","version")
    made.compareRevision(local("December 23.gmdrev"));idle();compare(item("historyHeading").text,"December 20 and December 23");compare(item("historySentence").text,"One line is different. The rest is the same.");look("historyDialog","versions")
@@ -187,7 +226,7 @@ Item{
    made.saveIdentityCopy("https://example.invalid/x.gmd","assign");verify(made.identityProblem);item("revisionHistory").trigger();verify(item("historyDialog").opened);compare(made.identityNotice,"")
    if(wide){editor.view("read");compare(editor.panel,"versions");verify(item("preview").visible);editor.view("both")}else editor.view("write")
    compare(editor.panel,"");verify(item("source").visible);compare(item("preview").visible,wide)
-   compare(item("source").text,text+"\nMore\n");verify(made.dirty&&made.valid)
+   compare(item("source").text,text+"\nMore\n");verify(made.dirty);tryVerify(()=>made.valid)
   }
  }
 }

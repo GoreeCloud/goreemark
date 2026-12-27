@@ -1,4 +1,5 @@
 #include "editorcontroller.h"
+#include <QDateTime>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -9,8 +10,11 @@
 #include <QDir>
 #include <QUuid>
 #include <QCryptographicHash>
+#include <QSettings>
+#include <QStandardPaths>
 namespace {
-bool replacement(const QString &op){return op=="editor-replace-local-with-receipt";}
+// Ordinary Save and the texts from before each save. These requests carry their own arguments and input.
+bool directOperation(const QString &op){return op=="editor-save"||op=="editor-finish-save"||op=="editor-compare-file"||op.startsWith("editor-earlier-");}
 bool transactionRead(const QString &op){return op=="editor-read-save-receipt"||op=="editor-inspect-interrupted-save"||op=="editor-recover-stage-copy";}
 bool historyRead(const QString &op){return op.startsWith("editor-revision-inspect")||op.startsWith("editor-revision-diff")||op.startsWith("editor-revision-restore")||op=="editor-revision-verify-history";}
 bool catalogOperation(const QString &op){return op.startsWith("editor-catalog-");}
@@ -18,13 +22,15 @@ bool identityCopy(const QString &op){return op=="editor-identity-copy";}
 bool auxiliaryRead(const QString &op){return identityCopy(op)||historyRead(op)||transactionRead(op)||catalogOperation(op);}
 }
 EditorController::EditorController(QObject *parent):QObject(parent){
+ store=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)+"/goreemark/earlier";
+ keeping=QSettings("GoreeCloud","GoreeMark Editor").value("keepEarlierTexts",true).toBool();
  autoTimer.setParent(this);
  autoTimer.setObjectName("automaticCheckpointTimer");
  autoTimer.setTimerType(Qt::PreciseTimer);
  connect(&autoTimer,&QTimer::timeout,this,&EditorController::automaticTick);
  deadline.setSingleShot(true);deadline.setInterval(5000);
  debounce.setSingleShot(true);debounce.setInterval(250);
- connect(&debounce,&QTimer::timeout,this,[this]{if(loaded&&!running&&!saveFence)launch("editor-preview");});
+ connect(&debounce,&QTimer::timeout,this,[this]{if(loaded&&!running)launch("editor-preview");});
  connect(&deadline,&QTimer::timeout,this,[this]{stop("The engine took too long. Look at any new file before you try again.");});
  connect(&process,&QProcess::readyReadStandardOutput,this,[this]{
   response+=process.readAllStandardOutput();
@@ -33,15 +39,20 @@ EditorController::EditorController(QObject *parent):QObject(parent){
  connect(&process,&QProcess::readyReadStandardError,this,[this]{process.readAllStandardError();});
  connect(&process,&QProcess::started,this,[this]{
   if(operation!="editor-open"&&!operation.startsWith("editor-recover")&&!auxiliaryRead(operation)){
-   auto bytes=pending.toUtf8();
+   // Checking and copying start from the text that was opened, not from the file as it is now.
+   const bool based=!fresh&&(operation=="editor-preview"||operation=="editor-save-as");
+   const auto bytes=directOperation(operation)?directInput:based?baseAnd(pending):pending.toUtf8();
    if(process.write(bytes)!=bytes.size()){stop("The text could not be sent to the engine. Try again.");return;}
   }
   process.closeWriteChannel();
  });
  connect(&process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){
-  if(e==QProcess::FailedToStart){deadline.stop();running=false;pendingCopyPath.clear();process.setArguments({});if(replacement(operation)){fenceReplacement();emit changed();return;}if(catalogOperation(operation)){catalogInfo.clear();catalogEntryStates.clear();catalogPath.clear();catalogExpectedNames.clear();catalogMatches=false;catalogMessage="The engine could not start. Look at any new list before you try again.";if(draft!=verified)debounce.start();}else if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="The engine could not start. Try again.";if(draft!=verified)debounce.start();}else if(identityCopy(operation)){identityChange.clear();identityMessage="The engine could not start. No copy was confirmed, and the original is unchanged.";}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="The engine could not start. Try again.";}else validated=false;failure="The engine could not start. Install GoreeMark again if this stays.";if(autoOperation){autoOperation=false;stopAutomatic("Copies stopped, because the engine could not start.");}emit changed();}
+  if(e==QProcess::FailedToStart){deadline.stop();running=false;pendingCopyPath.clear();process.setArguments({});if(directOperation(operation)){finishDirect(1,QProcess::CrashExit);return;}if(catalogOperation(operation)){catalogInfo.clear();catalogEntryStates.clear();catalogPath.clear();catalogExpectedNames.clear();catalogMatches=false;catalogMessage="The engine could not start. Look at any new list before you try again.";if(draft!=verified)debounce.start();}else if(transactionRead(operation)){txnIntent.clear();txnInspection.clear();txnPath.clear();txnMessage="The engine could not start. Try again.";if(draft!=verified)debounce.start();}else if(identityCopy(operation)){identityChange.clear();identityMessage="The engine could not start. No copy was confirmed, and the original is unchanged.";}else if(historyRead(operation)){historyInfo.clear();historyComparison.clear();historyPath.clear();historyMessage="The engine could not start. Try again.";}else validated=false;failure="The engine could not start. Install GoreeMark again if this stays.";if(autoOperation){autoOperation=false;stopAutomatic("Copies stopped, because the engine could not start.");}emit changed();}
  });
- connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,&EditorController::finish);
+ connect(&process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){
+  finish(code,exit);
+  if(!running&&!nextOperation.isEmpty())idle();
+ });
 }
 EditorController::~EditorController(){process.disconnect(this);if(process.state()!=QProcess::NotRunning){process.kill();process.waitForFinished(1000);}}
 void EditorController::start(const QString &binary,const QString &document){
@@ -69,13 +80,13 @@ QUrl EditorController::beside(const QString &ending)const{
 }
 void EditorController::update(const QString &text){
  if(!loaded||text==draft)return;
- draft=text;recoveryMessage.clear();validated=false;failure.clear();message=saveFence?"The last save is still unclear. Make a recovery copy before you close.":"Checking your text…";model.clear();emit changed();if(!saveFence)debounce.start();
+ draft=text;recoveryMessage.clear();validated=false;failure.clear();message="Checking your text…";model.clear();saveWanted=false;emit changed();debounce.start();
 }
 void EditorController::saveAs(const QString &destination){
  if(!valid())return;
  if(!QFileInfo(destination).isAbsolute()||!destination.endsWith(".gmd")){failure="Choose a new file name that ends in .gmd.";emit changed();return;}
  // The engine never replaces a file either. Saying it here keeps the draft ready for another name.
- if(const QFileInfo there(destination);fresh&&(there.exists()||there.isSymLink())){failure="“"+there.fileName()+"” already exists. Choose another name. Nothing was changed.";emit changed();return;}
+ if(const QFileInfo there(destination);there.exists()||there.isSymLink()){failure="“"+there.fileName()+"” already exists. Choose another name. Nothing was changed.";emit changed();return;}
  pendingCopyPath=destination;
  if(automaticEnabled())stopAutomatic("Copies stopped, because another document was opened. The copies you have stay.");
  debounce.stop();launch("editor-save-as",destination);
@@ -332,23 +343,111 @@ void EditorController::recoverReceiptCopy(const QUrl &destination,bool useBackup
   parent.filePath(txnIntent.value(useBackup?"backup":"source").toString()),
   parent.filePath(txnIntent.value("stage").toString()),destination.toLocalFile()});
 }
-void EditorController::fenceReplacement(){
- saveFence=true;validated=false;model.clear();debounce.stop();
- if(automaticEnabled())stopAutomatic("Copies stopped, because the last save is unclear.");
- failure="Save not confirmed. Make a recovery copy first. Then see under Recovery, “Was a save cut short?”, before you open the document again.";
- message.clear();
+QByteArray EditorController::encoded(const QString &text)const{
+ auto bytes=text.toUtf8();if(lineEnding=="CRLF")bytes.replace("\n","\r\n");return bytes;
 }
-void EditorController::replaceLocalConfirmed(const QUrl &backup,const QUrl &receipt,bool acknowledged){
- if(!acknowledged||!valid()||!dirty())return;
- const auto b=backup.toLocalFile(),r=receipt.toLocalFile();
- const auto parent=QFileInfo(path).absolutePath();
- if(!localUrl(backup)||!localUrl(receipt)||!QFileInfo(b).isAbsolute()||!QFileInfo(r).isAbsolute()
- ||QFileInfo(b).absolutePath()!=parent||QFileInfo(r).absolutePath()!=parent
- ||!b.endsWith(".gmd")||!r.endsWith(".gmdtxn")||b==path){
-  failure="Choose new names for the backup and the safety note, in the document’s own folder. Only you may be able to open that folder.";emit changed();return;
+void EditorController::direct(const QString &op,const QStringList &args,const QByteArray &input){
+ if(!loaded||locked()||fresh)return;
+ // A check and the list beside the text never make the person wait or press again.
+ if(running){if(op!="editor-earlier-list"){nextOperation=op;nextArguments=args;nextInput=input;}return;}
+ debounce.stop();directArguments=args;directInput=input;launch(op);
+}
+void EditorController::setKeepEarlier(bool keep){
+ if(keep==keeping)return;
+ keeping=keep;QSettings("GoreeCloud","GoreeMark Editor").setValue("keepEarlierTexts",keep);emit changed();
+}
+void EditorController::save(){
+ if(fresh||!fileSaveable||!dirty()||locked())return;
+ // The check of the newest letters may still be running. The text is saved right after it.
+ if(!valid()){if(failure.isEmpty()){saveWanted=true;emit changed();if(!running){debounce.stop();launch("editor-preview");}}return;}
+ saveOver(revision);
+}
+void EditorController::saveOverOther(){if(valid()&&!fresh&&digestValid(fileNow.value("revision").toString()))saveOver(fileNow.value("revision").toString());}
+void EditorController::saveOver(const QString &over){
+ saveWanted=false;saveTarget=over;fileNow.clear();
+ direct("editor-save",QStringList{path}+baseArguments()+QStringList{over,keeping?"keep":"forget",store},baseAnd(draft));
+}
+void EditorController::compareWithFile(){direct("editor-compare-file",{path},draft.toUtf8());}
+void EditorController::clearChangedFile(){if(locked()||fileNow.isEmpty())return;fileNow.clear();message="Not saved. The file has the text of another program.";emit changed();}
+void EditorController::finishUnfinished(bool newer){
+ if(!stoppedSave.isEmpty())direct("editor-finish-save",{path,store,newer?"newer":"file",revision,stoppedSave.value("revision").toString()});
+}
+void EditorController::watchEarlier(bool on){
+ watching=on;if(!on){earlierTexts.clear();earlierOne.clear();earlierMessage.clear();emit changed();}else idle();
+}
+void EditorController::openEarlier(const QString &id){earlierOne.clear();earlierMessage.clear();direct("editor-earlier-open",{path,store,id},draft.toUtf8());}
+void EditorController::closeEarlier(){if(locked())return;earlierOne.clear();earlierMessage.clear();emit changed();}
+void EditorController::bringBackEarlier(){
+ if(locked()||!earlierOne.value("source").isValid())return;
+ const auto text=earlierOne.value("source").toString();earlierOne.clear();emit broughtBack(text);
+ recoveryMessage="The earlier text is in this window. The file changes when you save.";emit changed();
+}
+void EditorController::copyEarlier(const QUrl &destination){
+ if(locked()||earlierOne.isEmpty())return;
+ const auto file=destination.toLocalFile();
+ if(!localUrl(destination)||!QFileInfo(file).isAbsolute()||!file.endsWith(".gmd")||QFileInfo(file).exists()){earlierMessage="Choose a new file name that ends in .gmd.";emit changed();return;}
+ earlierMessage.clear();direct("editor-earlier-copy",{path,store,earlierOne.value("id").toString(),file});
+}
+void EditorController::deleteEarlier(){earlierMessage.clear();direct("editor-earlier-clear",{path,store});}
+void EditorController::refuseSave(const QString &reason){saveReason=reason;message=reason=="unclear"?"It isn’t clear yet whether this was saved. Try again; that is safe.":"Not saved. The file is unchanged.";}
+// Work that waited for the engine: first the check, then the save, then the list beside the text.
+void EditorController::idle(){
+ if(!loaded||running)return;
+ if(!nextOperation.isEmpty()){
+  const auto op=nextOperation;nextOperation.clear();direct(op,nextArguments,nextInput);nextArguments.clear();nextInput.clear();return;
  }
- if(automaticEnabled())stopAutomatic("Copies stopped, because you are editing a new file now. The copies you have stay.");
- debounce.stop();launch("editor-replace-local-with-receipt",b,{r});
+ if(draft!=verified||!validated){if(failure.isEmpty())debounce.start();return;}
+ if(saveWanted){save();return;}
+ if(watching&&!fresh)direct("editor-earlier-list",{path,store},draft.toUtf8());
+}
+namespace {
+bool differenceValid(const QJsonValue &v){
+ const auto d=v.toObject();const auto detail=d.value("detail").toString();
+ return d.value("identical").isBool()&&d.value("rows").isArray()&&d.value("left_changed_lines").isDouble()&&d.value("right_changed_lines").isDouble()&&(detail=="complete"||detail=="summary-only");
+}
+}
+void EditorController::finishDirect(int code,QProcess::ExitStatus exit){
+ const auto op=operation;process.setArguments({});directInput.clear();directArguments.clear();
+ QJsonParseError err;const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();
+ const bool good=!timedOut&&code==0&&exit==QProcess::NormalExit&&response.size()<=6*1024*1024&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1;
+ response.clear();failure.clear();
+ const auto state=obj.value("state").toString();const auto other=obj.value("revision").toString();
+ // Another program changed the file: remember exactly what the person is asked about.
+ const auto elsewhere=[&]{fileNow={{"revision",other},{"modified",obj.value("modified").toDouble()}};message="Not saved. Waiting for your answer.";};
+ // Refreshing the list beside the text is not news.
+ if(op!="editor-earlier-list")message=draft==verified&&validated?"Your text is unchanged.":"Checking your text…";
+ bool now=false,reopen=false;
+ if(op=="editor-save"){
+  const auto next=QString::fromLatin1(QCryptographicHash::hash(encoded(pending),QCryptographicHash::Sha256).toHex());
+  const bool done=good&&obj.value("saved").toBool()&&obj.value("previous_revision").toString()==saveTarget&&other==next&&obj.value("kept").isBool()&&pending==draft;
+  if(done){
+   revision=next;initial=pending;saved=pending;verified=pending;validated=true;saveReason.clear();recoveryMessage.clear();
+   fileTime=obj.value("modified").toDouble();savedTime=fileTime;now=true;
+   message=obj.value("kept").toBool()?"Saved. The text from before is kept in More, under Saved versions.":"Saved.";
+  }else if(good&&!obj.value("saved").toBool()&&state=="changed"&&digestValid(other)){saveReason.clear();elsewhere();}
+  else refuseSave(good&&!obj.value("saved").toBool()&&state=="failed"&&!obj.value("reason").toString().isEmpty()?obj.value("reason").toString():"unclear");
+ }else if(op=="editor-finish-save"){
+  if(good&&obj.value("saved").toBool()&&(state=="newer"||state=="kept")){stoppedSave.clear();reopen=state=="newer";message="Your text is unchanged. The newer one is under Saved versions.";}
+  else{stoppedSave.clear();message="Not done. Both texts are still there. Open the document again to choose.";}
+ }else if(op=="editor-compare-file"){
+  if(good&&digestValid(other)&&differenceValid(obj.value("difference")))fileNow={{"revision",other},{"modified",obj.value("modified").toDouble()},{"difference",obj.value("difference").toObject().toVariantMap()}};
+  else fileNow.insert("failed",true);
+  message="Not saved. Waiting for your answer.";
+ }else if(op=="editor-earlier-list"){
+  earlierTexts=good&&watching?obj.value("entries").toArray().toVariantList():QVariantList();shelf=good?obj.value("folder").toString():QString();
+  if(!good&&watching)earlierMessage="The earlier texts can’t be read. Your document is unchanged.";
+ }else if(op=="editor-earlier-open"){
+  if(good&&differenceValid(obj.value("difference"))&&obj.value("source").isString())earlierOne=obj.toVariantMap();
+  else earlierMessage="This earlier text can’t be opened. Your document is unchanged.";
+ }else if(op=="editor-earlier-copy"){
+  earlierMessage=good&&obj.value("saved").toBool()?"Saved as a new file. Your document is unchanged.":"Result not confirmed. Your document is unchanged. Look at any new file before you try again.";
+ }else if(op=="editor-earlier-clear"){
+  earlierMessage=good&&obj.value("cleared").toBool()?"Deleted. Your document is unchanged.":"Result not confirmed. Your document is unchanged.";
+ }
+ if(reopen){loaded=false;launch("editor-open");return;}
+ emit changed();
+ if(now)emit savedNow();
+ if(op!="editor-earlier-list"||draft!=verified||saveWanted)idle();
 }
 void EditorController::snapshotUrl(const QUrl &destination){
  if(!valid())return;
@@ -382,7 +481,7 @@ void EditorController::restoreEncrypted(const QString &recovery,const QString &i
  debounce.stop();launch("editor-recover-encrypted",recovery,{identity});
 }
 void EditorController::enableAutomatic(const QUrl &directory,const QString &recipients,int seconds){
- if(!loaded||running||automaticEnabled()||saveFence)return;
+ if(!loaded||running||automaticEnabled())return;
  const auto keys=validRecipients(recipients);
  if(!localUrl(directory)||!trustedDirectory(directory.toLocalFile())||keys.isEmpty()||seconds<10||seconds>300){
   autoMessage="Not switched on. Choose a folder on this computer that only you can change, and a valid public key.";emit changed();return;
@@ -414,41 +513,32 @@ void EditorController::automaticTick(){
 void EditorController::launch(const QString &op,const QString &destination,const QStringList &extra){
  if(running)return;
  // These need the original file, and a new document has none before its first save.
- if(fresh&&(replacement(op)||identityCopy(op)||op.startsWith("editor-revision-snapshot"))){failure="Save the document first.";emit changed();return;}
- if(op!="editor-open"&&!op.startsWith("editor-recover")&&!auxiliaryRead(op)&&(draft.toUtf8().size()>256*1024||QString::fromUtf8(draft.toUtf8())!=draft)){
+ if(fresh&&(directOperation(op)||identityCopy(op)||op.startsWith("editor-revision-snapshot"))){failure="Save the document first.";emit changed();return;}
+ if(op!="editor-open"&&!op.startsWith("editor-recover")&&!auxiliaryRead(op)&&op!="editor-finish-save"&&op!="editor-earlier-copy"&&op!="editor-earlier-clear"&&(draft.toUtf8().size()>256*1024||QString::fromUtf8(draft.toUtf8())!=draft)){
   validated=false;failure="The text is too long, or has characters that can’t be saved.";emit changed();return;
  }
- discardHistoryResult=false;discardTxnResult=false;discardCatalogResult=false;if(historyRead(op))historyChain.clear();operation=op;pending=draft;response.clear();timedOut=false;running=true;failure.clear();message="Working…";emit changed();
+ discardHistoryResult=false;discardTxnResult=false;discardCatalogResult=false;if(historyRead(op))historyChain.clear();operation=op;pending=draft;response.clear();timedOut=false;running=true;failure.clear();message=op=="editor-save"?"Saving…":op=="editor-preview"||op=="editor-earlier-list"?message:"Working…";emit changed();
  QStringList args;
- if(op.startsWith("editor-checkpoint"))args={op,revision,destination};
+ if(directOperation(op))args=QStringList{op}+directArguments;
+ else if(op.startsWith("editor-checkpoint"))args={op,revision,destination};
  else if(op.startsWith("editor-recover")||auxiliaryRead(op))args={op,destination};
  else if(fresh)args=op=="editor-open"?QStringList{"editor-new"}:op=="editor-save-as"?QStringList{"editor-new-save",destination}:QStringList{"editor-new-preview"};
- else {args={op,path};if(op!="editor-open")args<<revision;if(op=="editor-save-as"||replacement(op)||op.startsWith("editor-revision-snapshot"))args<<destination;}
+ else if(op=="editor-open")args={"editor-begin",path,store};
+ else if(op=="editor-preview")args=QStringList{"editor-check"}+baseArguments();
+ else if(op=="editor-save-as")args=QStringList{"editor-save-copy"}+baseArguments()+QStringList{destination};
+ else {args={op,path,revision};if(op.startsWith("editor-revision-snapshot"))args<<destination;}
  args.append(extra);
  QProcessEnvironment env;env.insert("LANG","C.UTF-8");process.setProcessEnvironment(env);
  process.setProgram(engine);process.setArguments(args);process.start();deadline.start();
 }
 void EditorController::stop(const QString &why){
- timedOut=true;if(!auxiliaryRead(operation)){validated=false;model.clear();}failure=why;process.kill();emit changed();
+ timedOut=true;if(!auxiliaryRead(operation)&&!directOperation(operation)){validated=false;model.clear();}failure=why;process.kill();emit changed();
 }
 void EditorController::finish(int code,QProcess::ExitStatus exit){
  deadline.stop();running=false;response+=process.readAllStandardOutput();
  QString copyDestination;copyDestination.swap(pendingCopyPath);
  const bool automatic=autoOperation;autoOperation=false;
- if(replacement(operation)){
-  process.setArguments({});
-  QJsonParseError err;const auto doc=QJsonDocument::fromJson(response,&err);const auto obj=doc.object();
-  auto bytes=pending.toUtf8();if(lineEnding=="CRLF")bytes.replace("\n","\r\n");
-  const auto next=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
-  const bool good=!timedOut&&code==0&&exit==QProcess::NormalExit&&response.size()<=65536&&err.error==QJsonParseError::NoError&&doc.isObject()&&obj.value("version").toInt()==1
-    &&obj.value("saved").toBool()&&obj.value("backup_verified").toBool()&&obj.value("receipt_published").toBool()
-    &&obj.value("previous_revision").toString()==revision&&obj.value("revision").toString()==next&&next!=revision&&pending==draft;
-  response.clear();
-  if(!good){fenceReplacement();emit changed();return;}
-  revision=next;initial=pending;saved=pending;verified=pending;validated=true;
-  recoveryMessage.clear();message="Saved over the original. The backup and the safety note are there too.";
-  emit changed();return;
- }
+ if(directOperation(operation)){finishDirect(code,exit);return;}
  if(identityCopy(operation)){
   process.setArguments({});
   const auto change=identityChange;identityChange.clear();
@@ -459,7 +549,7 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   identityMessage=!good?"Result not confirmed. The original is unchanged. Look at any new file before you try again."
    :change=="remove"?QString("New copy saved without a document ID. You are still editing the original.")
    :"New copy saved with ID "+id.toString()+". You are still editing the original.";
-  response.clear();message="Your document is unchanged.";if(draft!=verified&&!saveFence)debounce.start();emit changed();return;
+  response.clear();message="Your document is unchanged.";if(draft!=verified)debounce.start();emit changed();return;
  }
  if(catalogOperation(operation)){
   process.setArguments({});
@@ -492,8 +582,8 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   }else{
    catalogInfo.clear();catalogEntryStates.clear();catalogPath.clear();catalogMatches=false;catalogMessage="Result not confirmed. Nothing you had was changed. Open the list again. Lists and versions must be in a folder that only you can open.";
   }
-  catalogExpectedNames.clear();response.clear();message=saveFence?"The last save is still unclear. Make a recovery copy before you close.":draft==verified?"Your text is unchanged.":"Checking your text…";
-  if(draft!=verified&&!saveFence){debounce.start();}emit changed();return;
+  catalogExpectedNames.clear();response.clear();message=draft==verified?"Your text is unchanged.":"Checking your text…";
+  if(draft!=verified){debounce.start();}emit changed();return;
  }
  if(transactionRead(operation)){
   process.setArguments({});
@@ -547,9 +637,10 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   emit changed();return;
  }
  if(code!=0||exit!=QProcess::NormalExit||response.size()>6*1024*1024||err.error!=QJsonParseError::NoError||!doc.isObject()||obj.value("version").toInt()!=1){
-  if(operation=="editor-open"||operation=="editor-preview"||operation=="editor-save-as"){validated=false;model.clear();}
+  saveWanted=false;
+  if(operation=="editor-open"||operation=="editor-preview"){validated=false;model.clear();}
   if(automatic){stopAutomatic("Copies stopped, because the last one was not confirmed. Look in the folder.");if(draft!=verified)debounce.start();}
-  failure=(operation=="editor-save-as"||operation.startsWith("editor-revision-snapshot")||operation.startsWith("editor-checkpoint"))?(fresh?"Not saved. Your text is still here; look at the destination before you try again.":"Copy not confirmed. The original is unchanged. Look at any new file before you try again."):operation.startsWith("editor-recover")?"This copy could not be brought back. Your text is unchanged.":fresh?"This is not a valid GoreeMark document yet. Look at your last change and at the first line.":operation=="editor-open"?"Not done. The text is not valid, or its file changed on disk.":"This is not a valid GoreeMark document yet, or its file changed on disk. Look at your last change and at the first line.";message.clear();emit changed();return;
+  failure=(operation=="editor-save-as"||operation.startsWith("editor-revision-snapshot")||operation.startsWith("editor-checkpoint"))?(fresh?"Not saved. Your text is still here; look at the destination before you try again.":"Copy not confirmed. The original is unchanged. Look at any new file before you try again."):operation.startsWith("editor-recover")?"This copy could not be brought back. Your text is unchanged.":fresh?"This is not a valid GoreeMark document yet. Look at your last change and at the first line.":operation=="editor-open"?"This document can’t be opened here. It is not valid, or it changed while it was opened.":"This is not a valid GoreeMark document yet. Look at your last change and at the first line.";message.clear();emit changed();return;
  }
  if(operation.startsWith("editor-checkpoint")){
   if(!obj.value("saved").toBool()){if(automatic)stopAutomatic("Copies stopped, because the last one was not confirmed.");failure="Recovery copy not confirmed. Look at any new file before you try again.";emit changed();return;}
@@ -582,10 +673,13 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   auto bytes=pending.toUtf8();if(lineEnding=="CRLF")bytes.replace("\n","\r\n");
   const auto next=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
   if(!obj.value("saved").toBool()||obj.value("previous_revision").toString()!=revision||obj.value("revision").toString()!=next||copyDestination.isEmpty()){
-   validated=false;failure="Copy not confirmed. You are still editing the original. Look at any new file before you try again.";emit changed();return;
+   failure="Copy not confirmed. You are still editing the original. Look at any new file before you try again.";emit changed();return;
   }
   path=copyDestination;revision=next;initial=pending;saved=pending;verified=pending;validated=true;
-  recoveryMessage.clear();message=fresh?"Saved.":"Saved as a new file. You are editing the new file now.";fresh=false;emit changed();return;
+  recoveryMessage.clear();message=fresh?"Saved.":"Saved as a new file. You are editing the new file now.";fresh=false;
+  // A new file of ours, so it can be saved from now on.
+  fileSaveable=true;saveReason.clear();fileNow.clear();earlierTexts.clear();savedTime=double(QFileInfo(path).lastModified().toMSecsSinceEpoch());fileTime=savedTime;
+  emit changed();emit savedNow();idle();return;
  }
  if(!obj.value("document").isObject()){failure="The engine’s answer was not valid. Try again.";validated=false;emit changed();return;}
  if(operation=="editor-open"){
@@ -594,8 +688,12 @@ void EditorController::finish(int code,QProcess::ExitStatus exit){
   if(!obj.contains("document_id")||!identityValid(obj.value("document_id"))){failure="The engine’s answer was not valid. Try again.";emit changed();return;}
   docId=obj.value("document_id").toString();
   initial=obj.value("source").toString();draft=initial;saved=initial;revision=obj.value("revision").toString();loaded=true;
+  const auto file=obj.value("file").toObject();fileSaveable=file.value("saveable").toBool();fileTime=file.value("modified").toDouble();
+  savedTime=0;saveReason.clear();fileNow.clear();stoppedSave.clear();
+  if(const auto stopped=obj.value("unfinished").toObject();digestValid(stopped.value("revision").toString())&&differenceValid(stopped.value("difference")))stoppedSave=stopped.toVariantMap();
  }
- model=obj.value("document").toObject().toVariantMap();verified=draft;validated=true;message=fresh?"Ready. This document is not saved yet.":"Ready. Saving makes a new file.";
+ model=obj.value("document").toObject().toVariantMap();verified=draft;validated=true;message=fresh?"Ready. This document is not saved yet.":!fileSaveable?"This file can’t be changed here. Save a copy to keep your changes.":dirty()?"Ready. Save updates this file.":"Ready.";
  if(operation=="editor-open")emit opened();
  emit changed();
+ idle();
 }

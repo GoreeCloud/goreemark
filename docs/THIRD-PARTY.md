@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.7 |
+| Internal document revision | rev.8 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T20:14:50+00:00 |
+| Last edited | 2026-12-26T22:20:59+00:00 |
 
 Cargo.lock pins crates.io registry checksums. Local package manifests inspected:
 - pulldown-cmark 0.13.6 and pulldown-cmark-escape 0.11.0 — MIT; https://github.com/raphlinus/pulldown-cmark
@@ -241,3 +241,6 @@ Pinned serde_json 1.0.157 (MIT OR Apache-2.0, serde-rs/json), itoa 1.0.19 (MIT O
 
 ## dev.37 direct use of getrandom
 getrandom 0.4.4 (MIT OR Apache-2.0, https://github.com/rust-random/getrandom) is now a direct dependency of the command-line program, which uses it only to create random document identities. It was already locked through age and zip, so no package was added. OSV query on 2026-12-22 for all 197 locked registry packages: basic-toml 0.1.10: RUSTSEC-2026-0374.
+
+## dev.46 file step dependency
+Direct addition, Linux only: rustix 1.1.7, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, https://github.com/bytecodealliance/rustix, default features off, `std`, `fs` and `process` on. It offers `renameat2` with `RENAME_EXCHANGE`, extended attributes and `access` without unsafe code in this repository; the standard library has none of them. It brings linux-raw-sys 0.12.1 (same licenses, https://github.com/sunfishcode/linux-raw-sys) and errno 0.3.15 (MIT OR Apache-2.0, https://github.com/lambda-fairy/rust-errno), and needs libc 0.2.192 instead of 0.2.191. The manifests were read locally. This is not an upstream source review or a vulnerability clearance.

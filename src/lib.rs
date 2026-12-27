@@ -8,6 +8,8 @@ pub mod editor;
 #[cfg(target_os = "linux")]
 pub mod editor_io;
 pub mod expression;
+#[cfg(target_os = "linux")]
+pub mod file_save;
 pub mod host;
 pub mod identity;
 pub mod layout;

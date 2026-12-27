@@ -16,6 +16,8 @@ Item{
    tryVerify(()=>editorController.valid,10000)
    let draft=source.text
    findChild(window,"revisionHistory").trigger()
+   // The buttons are off until the list of earlier texts is there.
+   tryVerify(()=>!editorController.busy,10000)
    let dialog=findChild(window,"historyDialog")
    tryVerify(()=>dialog.visible)
    editorController.inspectRevision("file://"+GMD_HISTORY_LEFT)

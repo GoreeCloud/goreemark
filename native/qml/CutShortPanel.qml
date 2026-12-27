@@ -26,7 +26,7 @@ Panel{
 
  Section{
   visible:!page.looked;look:page.look;last:true
-  Words{look:page.look;soft:true;text:"Saving over the original leaves a safety note first. If the power went out, open that note to see what happened. Nothing is changed while you look."}
+  Words{look:page.look;soft:true;text:"An older way of saving left a safety note first. If you have one, open it to see what happened to that save. Nothing is changed while you look."}
   Notice{objectName:"transactionNotice";look:page.look;problem:controller.transactionProblem;text:controller.transactionNotice;Layout.topMargin:12}
   ColumnLayout{
    visible:page.noted;spacing:0;Layout.fillWidth:true;Layout.topMargin:8

@@ -7,6 +7,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickStyle>
+#include <QTemporaryDir>
 class Setup:public QObject{
  Q_OBJECT
 public:
@@ -26,12 +27,19 @@ public:
   return image.isNull()?QString():image.pixelColor(int(x*image.width()/128),int(y*image.width()/128)).name();
  }
  Q_INVOKABLE QString desktopEntry(){return QGuiApplication::desktopFileName();}
+private:
+ QTemporaryDir own;
 public slots:
  void applicationAvailable(){QQuickStyle::setStyle("Basic");applyIdentity(*qGuiApp,"GoreeMark Editor","com.goreecloud.goreemark.editor");}
  void qmlEngineAvailable(QQmlEngine *engine){
+  // Tests never touch the texts and settings of the person who runs them.
+  const auto given=qEnvironmentVariable("GMD_DATA");const auto place=given.isEmpty()?own.path():given;
+  qputenv("XDG_DATA_HOME",place.toUtf8());qputenv("XDG_CONFIG_HOME",(place+"/config").toUtf8());
   engine->rootContext()->setContextProperty("setup",this);
   engine->rootContext()->setContextProperty("enginePath",qEnvironmentVariable("GMD_ENGINE"));
   engine->rootContext()->setContextProperty("slowEnginePath",qEnvironmentVariable("GMD_SLOW_ENGINE"));
+  engine->rootContext()->setContextProperty("fullEnginePath",qEnvironmentVariable("GMD_FULL_ENGINE"));
+  engine->rootContext()->setContextProperty("changedEnginePath",qEnvironmentVariable("GMD_CHANGED_ENGINE"));
   engine->rootContext()->setContextProperty("fixtures",QUrl::fromLocalFile(qEnvironmentVariable("GMD_FIXTURES")+"/"));
   engine->rootContext()->setContextProperty("evidenceDirectory",qEnvironmentVariable("GMD_EVIDENCE"));
   // Main.qml reads these the way main.cpp gives them.

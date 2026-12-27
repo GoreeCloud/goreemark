@@ -165,3 +165,6 @@ The Linux editor gives the text most of the window, with one toolbar, a command 
 
 ## dev.45 panels in plain words
 Saved versions, lists, recovery and document details open beside the text in the Linux editor. Checking a list says which version changed or is missing. See docs/EDITOR.md.
+
+## dev.46 Save
+Save updates the same file in the Linux editor. The last 10 earlier texts are kept on this computer, another program is never written over silently, and a stopped save loses no text. See docs/EDITOR.md.

@@ -60,7 +60,7 @@ void Launcher::check(){
  if(error.isEmpty())return;
  m_pending->disconnect(this);m_pending->deleteLater();m_pending.clear();
  if(m_name.isEmpty()){refuse(QStringLiteral("A new document could not be started. Try again."));return;}
- refuse((error.contains(QStringLiteral("timed out"))?QStringLiteral("“%1” took too long to open. Try again.")
+ refuse((error.contains(QStringLiteral("took too long"))?QStringLiteral("“%1” took too long to open. Try again.")
   :QStringLiteral("“%1” could not be opened. It may be damaged or not a GoreeMark document.")).arg(m_name));
 }
 void Launcher::refuse(const QString &why){m_problem=why;emit changed();}

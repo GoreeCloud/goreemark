@@ -5,8 +5,10 @@ import QtQuick.Dialogs
 Panel{
  id:page
  required property var controller
+ required property var earlierPage
  name:"versions";heading:"Saved versions"
- onClosed:{technical.checked=false;controller.clearHistory()}
+ onShown:{all=false;controller.watchEarlier(true)}
+ onClosed:{technical.checked=false;controller.clearHistory();controller.watchEarlier(false)}
  readonly property bool one:!!controller.history.revision
  readonly property bool two:!!controller.comparison.right_revision
  readonly property bool sealed:!!controller.history.encrypted
@@ -14,8 +16,8 @@ Panel{
  readonly property string second:host.title(controller.comparedFile)
  readonly property var rows:controller.comparison.rows||[]
  readonly property int changed:Math.max(controller.comparison.left_changed_lines||0,controller.comparison.right_changed_lines||0)
- // The same words on both sides mean that only the line endings differ.
- readonly property bool endings:rows.length>0&&rows.every(r=>rows.some(o=>o.kind!==r.kind&&o.text===r.text))
+ readonly property bool endings:lines.endings
+ property bool all:false
  function pick(file){if(file.toString().endsWith(".age")){protectedAction.mode="inspect";protectedAction.record=file;protectedAction.open()}else controller.inspectRevision(file)}
 
  Section{
@@ -28,14 +30,34 @@ Panel{
   }
  }
  Section{
+  objectName:"earlierTexts";visible:!controller.unsavedNew;look:page.look
+  RowLayout{
+   spacing:16;Layout.fillWidth:true
+   Words{look:page.look;size:17;strong:true;heading:true;text:"Before your last saves"}
+   Toggle{objectName:"keepEarlier";look:page.look;text:"Keep the text from before each save";on:controller.keepEarlier;enabled:!controller.busy;onClicked:controller.keepEarlier=!controller.keepEarlier}
+  }
+  Words{look:page.look;soft:true;Layout.bottomMargin:4;text:controller.keepEarlier?"Each time you save, the text from before is kept. The last 10 stay on this computer, in a folder only you can open. They aren’t locked.":"The text from before a save is not kept. Without it, a save can’t be taken back later."}
+  Notice{objectName:"earlierStatus";look:page.look;problem:controller.earlierProblem;text:controller.earlierNotice;Layout.topMargin:6;Layout.bottomMargin:6}
+  Words{objectName:"noEarlier";visible:controller.keepEarlier&&controller.earlier.length===0&&controller.earlierNotice==="";look:page.look;Layout.topMargin:6;text:"Nothing yet. The first one comes with your next save."}
+  Repeater{
+   objectName:"earlierRows";model:page.all?controller.earlier:controller.earlier.slice(0,3)
+   delegate:NextRow{
+    required property var modelData
+    look:page.look;text:page.host.when(modelData.modified);enabled:!controller.busy
+    note:modelData.changed===0?"The same as now":modelData.changed===1?"One line is different from now":modelData.changed+" lines are different from now"
+    onClicked:{earlierPage.wanted=modelData.id;page.host.show("earlier")}
+   }
+  }
+  RowLayout{
+   visible:controller.earlier.length>0;spacing:8;Layout.fillWidth:true;Layout.leftMargin:-10;Layout.rightMargin:-10
+   TextPress{objectName:"showAllEarlier";visible:controller.earlier.length>3;look:page.look;text:page.all?"Show fewer":"Show all "+controller.earlier.length;onClicked:page.all=!page.all}
+   Item{Layout.fillWidth:true}
+   TextPress{objectName:"deleteEarlier";look:page.look;text:"Delete these";enabled:!controller.busy;onClicked:deleteAsk.open()}
+  }
+ }
+ Section{
   look:page.look;last:true
   Notice{objectName:"historyStatus";look:page.look;text:controller.historyProblem?controller.historyNotice:"";problem:true;Layout.bottomMargin:16}
-  ColumnLayout{
-   visible:!page.one;spacing:4;Layout.fillWidth:true
-   Words{look:page.look;size:17;strong:true;heading:true;text:"Look at an earlier version"}
-   Words{look:page.look;soft:true;text:"Choose a version that you saved before. To compare two, open the older one first."}
-   Press{objectName:"openVersion";look:page.look;quiet:true;text:"Open a version";enabled:!controller.busy;Layout.topMargin:8;onClicked:historyPicker.open()}
-  }
   ColumnLayout{
    visible:page.one;spacing:2;Layout.fillWidth:true
    RowLayout{
@@ -56,38 +78,14 @@ Panel{
     Mark{ink:page.look.good}
     Words{look:page.look;text:"Signed with the key you chose"}
    }
-   ColumnLayout{
-    visible:page.rows.length>0;spacing:0;Layout.fillWidth:true;Layout.topMargin:12
-    Rectangle{Layout.fillWidth:true;implicitHeight:1;color:page.look.line}
-    Repeater{
-     objectName:"diffRows";model:page.rows
-     delegate:Rectangle{
-      required property var modelData
-      readonly property bool added:modelData.kind==="added"
-      readonly property bool removed:modelData.kind==="removed"
-      objectName:"diffRow";Layout.fillWidth:true;implicitHeight:diffText.implicitHeight+16
-      color:added?page.look.plus:removed?page.look.minus:"transparent"
-      Label{x:10;y:8;text:added?"+":removed?"−":"";font.family:"monospace";font.pixelSize:14;font.bold:true;color:page.look.ink;Accessible.ignored:true}
-      Label{
-       id:diffText;objectName:"diffText";x:34;y:8;width:parent.width-44;font.family:"monospace";font.pixelSize:14;textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere
-       color:added||removed?page.look.ink:page.look.soft;text:modelData.text+(page.endings?"  ("+(modelData.ending==="CRLF"?"Windows":"Linux and Mac")+" line ending)":"")
-       Accessible.name:(added?"Only in "+page.second+": ":removed?"Only in "+page.first+": ":"In both: ")+(modelData.text||"empty line")
-      }
-     }
-    }
-    Rectangle{Layout.fillWidth:true;implicitHeight:1;color:page.look.line}
-    Flow{
-     spacing:18;Layout.fillWidth:true;Layout.topMargin:8
-     Words{look:page.look;soft:true;size:13;text:"− only in "+page.first}
-     Words{look:page.look;soft:true;size:13;text:"+ only in "+page.second}
-    }
-   }
+   DiffRows{id:lines;look:page.look;rows:page.rows;first:page.first;second:page.second;Layout.topMargin:12}
    Press{
     objectName:"compareVersion";look:page.look;quiet:true;text:"Compare with another";enabled:page.one&&!controller.busy;Layout.topMargin:14
     onClicked:if(page.sealed)encryptedComparePicker.open();else comparePicker.open()
    }
   }
-  Rectangle{Layout.fillWidth:true;Layout.topMargin:18;implicitHeight:1;color:page.look.line}
+  Rectangle{visible:page.one;Layout.fillWidth:true;Layout.topMargin:18;implicitHeight:1;color:page.look.line}
+  NextRow{objectName:"openVersion";visible:!page.one;look:page.look;text:"Open a version you saved";note:"To compare two, open the older one first.";enabled:!controller.busy;onClicked:historyPicker.open()}
   NextRow{objectName:"restoreHistory";visible:!page.sealed&&page.one;look:page.look;text:"Bring back "+page.first+" as a new file";enabled:page.one&&!page.sealed&&!controller.busy;onClicked:historyDestination.open()}
   NextRow{objectName:"exportEncryptedHistory";visible:page.sealed;look:page.look;text:"Bring back "+page.first+" as a new file";note:"The new file isn’t locked.";enabled:page.sealed&&!controller.busy;onClicked:plaintextExportPicker.open()}
   NextRow{objectName:"verifySignedRevision";visible:!page.sealed;look:page.look;text:page.one?"Check who signed it":"Check who signed a version";enabled:!controller.busy
@@ -103,6 +101,11 @@ Panel{
   }
  }
 
+ Ask{
+  id:deleteAsk;objectName:"deleteEarlierAsk";look:page.look;title:controller.earlier.length===1?"Delete this earlier text?":"Delete these "+controller.earlier.length+" earlier texts?";yes:"Delete";yesName:"confirmDeleteEarlier"
+  Words{look:page.look;soft:true;text:"You can’t get them back. The document itself and the versions you saved stay."}
+  onAccepted:page.controller.deleteEarlier()
+ }
  FileDialog{id:snapshotPicker;title:"Save a version";fileMode:FileDialog.SaveFile;nameFilters:["Versions (*.gmdrev)"];defaultSuffix:"gmdrev";onAccepted:{snapshotConfirm.chosen=selectedFile;snapshotConfirm.open()}}
  Ask{
   id:snapshotConfirm;objectName:"snapshotConfirm";property url chosen

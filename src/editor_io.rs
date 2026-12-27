@@ -33,20 +33,20 @@ fn read_limit(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
     }
     Ok(bytes)
 }
-fn gui_text(bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn gui_text(bytes: &[u8]) -> Result<(), String> {
     let s = std::str::from_utf8(bytes).map_err(|_| "invalid UTF-8")?;
     if s.contains(['\r', '\u{2028}', '\u{2029}']) {
         return Err("editor draft requires LF text without Unicode line separators".into());
     }
     Ok(())
 }
-fn model(bytes: &[u8]) -> Result<Value, String> {
+pub(crate) fn model(bytes: &[u8]) -> Result<Value, String> {
     sdk::preview(PreviewInput::Source(bytes))
         .map(|p| p.document)
         .map_err(|e| e.to_string())
 }
 // Qt receives LF text; keep original bytes as revision authority.
-fn normalized(original: &[u8]) -> Result<(String, bool), String> {
+pub(crate) fn normalized(original: &[u8]) -> Result<(String, bool), String> {
     let s = std::str::from_utf8(original).map_err(|_| "invalid UTF-8")?;
     let crlf = s.contains("\r\n");
     let lf = s.replace("\r\n", "\n");
@@ -56,7 +56,11 @@ fn normalized(original: &[u8]) -> Result<(String, bool), String> {
     }
     Ok((lf, crlf))
 }
-fn prepare_gui(original: &[u8], expected: &str, candidate: &[u8]) -> Result<String, String> {
+pub(crate) fn prepare_gui(
+    original: &[u8],
+    expected: &str,
+    candidate: &[u8],
+) -> Result<String, String> {
     let (_, crlf) = normalized(original)?;
     gui_text(candidate)?;
     let text = std::str::from_utf8(candidate).map_err(|_| "invalid UTF-8")?;
@@ -164,7 +168,7 @@ pub fn identity_copy(
         "document_id":crate::identity::get(candidate.as_bytes()).map_err(|e| e.to_string())?}),
     )
 }
-fn publish(
+pub(crate) fn publish(
     dest: &Path,
     candidate: &[u8],
     limit: usize,
@@ -233,7 +237,7 @@ fn stage_bytes(parent: &Path, candidate: &[u8], limit: usize) -> Result<Staged, 
 
 // Recovery contains untrusted draft text, not an admitted document. No paths or keys.
 pub const MAX_RECOVERY: usize = 2 * 1024 * 1024;
-fn revision_valid(s: &str) -> bool {
+pub(crate) fn revision_valid(s: &str) -> bool {
     s.len() == 64
         && s.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -494,6 +498,15 @@ pub fn visual_diff(left: &Path, right: &Path) -> Result<Value, String> {
 fn diff_records(a: &Value, b: &Value) -> Result<Value, String> {
     let x = a["source"].as_str().ok_or("missing source")?;
     let y = b["source"].as_str().ok_or("missing source")?;
+    let mut result = diff_texts(x, y);
+    result["left_revision"] = a["revision"].clone();
+    result["right_revision"] = b["revision"].clone();
+    result["same_recorded_parent"] = json!(a["parent"] == b["parent"]);
+    result["same_document"] = json!(same_document(a, b)?);
+    Ok(result)
+}
+/// Exact line slices of two texts. Bounds the work; a large change keeps only its size.
+pub(crate) fn diff_texts(x: &str, y: &str) -> Value {
     let xs: Vec<_> = x.split_inclusive('\n').collect();
     let ys: Vec<_> = y.split_inclusive('\n').collect();
     let prefix = xs.iter().zip(&ys).take_while(|(l, r)| l == r).count();
@@ -505,15 +518,14 @@ fn diff_records(a: &Value, b: &Value) -> Result<Value, String> {
         .count();
     let l = &xs[prefix..xs.len() - suffix];
     let r = &ys[prefix..ys.len() - suffix];
-    let mut result = json!({"version":1,"identical":x==y,"left_revision":a["revision"],
-      "right_revision":b["revision"],"same_recorded_parent":a["parent"]==b["parent"],"same_document":same_document(a,b)?,
+    let mut result = json!({"version":1,"identical":x==y,
       "common_prefix_lines":prefix,"common_suffix_lines":suffix,
       "left_changed_lines":l.len(),"right_changed_lines":r.len(),"rows":[],"detail":"complete"});
     if l.len() + r.len() > 512
         || l.iter().chain(r.iter()).map(|s| s.len()).sum::<usize>() > 128 * 1024
     {
         result["detail"] = json!("summary-only");
-        return Ok(result);
+        return result;
     }
     // LCS over exact line slices (including terminators).
     let n = r.len() + 1;
@@ -558,7 +570,7 @@ fn diff_records(a: &Value, b: &Value) -> Result<Value, String> {
         }
     }
     result["rows"] = json!(rows);
-    Ok(result)
+    result
 }
 
 fn encrypted_revision_path(path: &Path) -> bool {

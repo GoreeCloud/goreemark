@@ -356,10 +356,11 @@ One toolbar holds the document name, Undo, Redo, the view, Save and More. The te
 
 | Keys | What they do |
 | --- | --- |
-| Ctrl+S | Save (a new document) or save a copy |
+| Ctrl+S | Save. A new document asks for a name first (dev.46) |
+| Ctrl+Shift+S | Save a copy, where the desktop uses these keys (dev.46) |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Write, Both, Read |
-| F10 | More: saved versions, recovery, document details and saving over the original |
+| F10 | More: save a copy, saved versions, recovery and document details |
 | Esc | Close the panel, or go back one page (dev.45) |
 
 A window narrower than 720 pixels shows either the text or the preview, and Undo and Redo move into the menu.
@@ -381,12 +382,74 @@ More opens one panel at a time beside the text, so the text stays in view and ca
 | Saved versions | Save, open, compare and bring back a version; check who signed; lists | Revision history, catalogs, signed history |
 | Recovery | Copies while you write, a copy now, bring back a copy, “Was a save cut short?” | Automatic, plain and encrypted recovery, interrupted save |
 | Document details | Name, folder, line endings and ID; a copy with a new ID or without one | Document ID |
-| Save over the original | Replaces the original and keeps a backup | Experimental replace original |
+| Save a copy | A new file; the editor goes on in it (dev.46) | Save copy |
 
 The words changed, the rules did not. Every action has the same checks and limits as before, a result is called checked only after the engine confirmed it, and key files are chosen again for each action. Digests and exact file states are under “Technical details”.
 
 **Lists.** `editor-catalog-states` and `editor-catalog-states-encrypted` take the same arguments as `editor-catalog-verify` and `editor-catalog-verify-encrypted`. They report each version as `same`, `changed`, `missing` or `unreadable`, and `records_verified` is true only when all are `same`. A wrong list, digest or list key is still an error without a result. A list proves that files are unchanged since it was made. It does not prove who made them.
 
-**Save over the original** suggests free names beside the document for the backup and the safety note. Nothing is written until the folder is confirmed and the button is pressed, and an existing file is never replaced by either.
-
 Tests: `native/tests/tst_editor_screen.qml` opens each panel at five window sizes and colors with real versions, signatures, a changed list and a save that was cut short. It checks that every button and text fits, contrast, Escape, and that closing a panel forgets keys and results. The flows with keys run in `tools/check_native_editor.py`. Not covered: a real desktop, a screen reader, very large text and high-contrast themes.
+
+## Save (dev.46)
+
+Save puts the text in the same file. Nobody chooses a backup or a safety note. It replaces “Save over the original”; “Was a save cut short?” stays for safety notes made before dev.46, and the engine keeps `editor-replace-local` and its companions.
+
+### What the person sees
+
+| Moment | What happens |
+| --- | --- |
+| Save | The state beside the name says “Saved at” and the time. The icon's page writes itself again, once |
+| Save right after typing | The save waits for the check of the newest letters |
+| Another program changed the file | Nothing is written. The choices are a copy, putting this text in the file, looking at the difference, or not now |
+| The save can't be done | A notice says why, that the file still has its old text, and offers another try or another place |
+| The file can't be replaced safely | “Can't be changed here”, and Save becomes “Save a copy” |
+| A save was stopped | On opening, both complete texts are offered. The one that is not used is kept |
+| Closing with changes | Save and close, don't save, or keep writing. The window closes only after the save has worked |
+
+### How a save works
+
+1. The draft is checked against the text that was opened. The file must still hold the text that is to be replaced.
+2. A record of the save is written to the document's private folder. Then the new text is written beside the document as `.goreemark-save-…`, with the file's own rights, group and extended attributes, synced and read back.
+3. The old text is added to the earlier texts.
+4. Both files change places in one step (`renameat2` with `RENAME_EXCHANGE`). The document always has one whole text.
+5. The file that came out is compared with the one that was expected: the same file, bytes and rights. If another program was faster, the two change places again and the person is asked. If yet another text appears during that, it is kept with the earlier texts.
+6. The folder is synced, the document is read back, and the leftovers go.
+
+A lost answer is never called saved. Trying again is safe, because the engine recognizes the text that is already in the file.
+
+### Earlier texts
+
+They are in `~/.local/share/goreemark/earlier`, or under `XDG_DATA_HOME`: one folder (0700) for each document path, with files (0600) named by number, time and SHA-256. A damaged file is not offered. **They are not encrypted, and deleting or moving the document does not delete them.** “Technical details” shows the folder, and “Delete these” empties it. The setting is per computer. A text of another program, and the unused text of a stopped save, are kept even when it is off.
+
+### Commands
+
+```text
+goreemark editor-begin DOCUMENT STORE
+goreemark editor-check BASE_SHA256 LF|CRLF BASE_BYTES < base-then-draft
+goreemark editor-save DOCUMENT BASE_SHA256 LF|CRLF BASE_BYTES REPLACED_SHA256 keep|forget STORE < base-then-draft
+goreemark editor-save-copy BASE_SHA256 LF|CRLF BASE_BYTES NEW_DOCUMENT < base-then-draft
+goreemark editor-finish-save DOCUMENT STORE newer|file CURRENT_SHA256 NEWER_SHA256
+goreemark editor-compare-file DOCUMENT < draft
+goreemark editor-earlier-list DOCUMENT STORE < draft
+goreemark editor-earlier-open DOCUMENT STORE ID < draft
+goreemark editor-earlier-copy DOCUMENT STORE ID NEW_DOCUMENT
+goreemark editor-earlier-clear DOCUMENT STORE
+```
+
+Paths are absolute. `BASE_BYTES` is the length of the opened text with LF endings; the draft follows it. `editor-save` answers `saved`, `changed` with the digest that is in the file now, or `failed` with one of: full, denied, read-only, missing, link, names, owner, special, rights, unsupported, store, busy, failed. A refused request ends with an error and no answer.
+
+### Limits
+
+- The file must be a regular file with one name that belongs to the person. Links, extra hard links, other owners, special mode bits and write-protected files are offered as a copy.
+- The disk must support the exchange step. The common Linux file systems do; some network and FAT disks don't, and there Save offers another place.
+- A program that already has the file open and writes into it in the same instant as step 5 can still write into the replaced file. Programs that save by replacing the file are covered.
+- Security labels are set by the system for the new file. Creation time and other names of the old file are not carried over.
+
+### Tests
+
+- `src/file_save_tests.rs`: rights, attributes, line endings, ten earlier texts, other programs also in the last instant, full disk at each write, two windows at once, foreign and damaged records, and a hard stop at eight points of a save.
+- `tools/check_save.py`: the same through the command line, 80 real kills at random moments, and a really full small disk where the computer allows one.
+- `tools/check_native_save.py`: each row of the table above in the real editor window, with every file read back separately.
+- `native/tests/tst_editor_screen.qml`: the screens in light, dark, narrow and very small windows.
+
+Not covered: a real power cut, network disks, a real desktop, Wayland, a screen reader, very large text and high-contrast themes.

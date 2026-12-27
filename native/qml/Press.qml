@@ -4,11 +4,12 @@ Button{
  id:press
  required property var look
  property bool quiet:false
+ property color ground:"transparent"
  implicitHeight:44;leftPadding:16;rightPadding:16;font.pixelSize:15;opacity:enabled||!quiet?1:.45
  contentItem:Label{text:press.text;font:press.font;color:press.quiet?press.look.accent:press.look.canvas;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
  background:Rectangle{
   opacity:press.enabled||press.quiet?1:.45
-  radius:6;color:press.quiet?(press.down?press.look.tint:press.hovered?press.look.bar:"transparent"):press.down?Qt.darker(press.look.accent,1.15):press.look.accent
+  radius:6;color:press.quiet?(press.down?press.look.tint:press.hovered?press.look.bar:press.ground):press.down?Qt.darker(press.look.accent,1.15):press.look.accent
   border.width:press.quiet?1:0;border.color:press.look.edge
   Rectangle{visible:press.visualFocus;anchors.fill:parent;anchors.margins:-3;color:"transparent";radius:9;border.width:2;border.color:press.look.accent}
  }

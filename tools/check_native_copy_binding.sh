@@ -22,24 +22,23 @@ PY
   python3 - "$b" "$t/engine" <<'PY'
 import pathlib,shlex,sys
 engine=shlex.quote(sys.argv[1])
-pathlib.Path(sys.argv[2]).write_text('#!/bin/sh\nif [ "$1" = editor-save-as ]; then\n '+engine+' "$@" >/dev/null || exit 1\n exit 1\nfi\nexec '+engine+' "$@"\n')
+pathlib.Path(sys.argv[2]).write_text('#!/bin/sh\nif [ "$1" = editor-save-copy ]; then\n '+engine+' "$@" >/dev/null || exit 1\n exit 1\nfi\nexec '+engine+' "$@"\n')
 PY
   chmod 700 "$t/engine";engine="$t/engine"
  fi
- GMD_ENGINE="$engine" GMD_DOCUMENT="$t/source.gmd" GMD_COPY="$t/copy.gmd" GMD_SAVE_BACKUP="$t/backup.gmd" GMD_SAVE_RECEIPT="$t/intent.gmdtxn" GMD_COPY_FAILURE="$failure" QT_QUICK_BACKEND=software timeout 45s xvfb-run -a "$native" -input "$repo/native/tests/tst_copy_binding.qml" -o -,txt
+ GMD_ENGINE="$engine" GMD_DOCUMENT="$t/source.gmd" GMD_COPY="$t/copy.gmd" GMD_DATA="$t/data" GMD_COPY_FAILURE="$failure" QT_QUICK_BACKEND=software timeout 45s xvfb-run -a "$native" -input "$repo/native/tests/tst_copy_binding.qml" -o -,txt
  cmp "$t/source.gmd" "$t/before"
  case "$mode" in
- LF|CRLF) cmp "$t/copy.gmd" "$t/second";cmp "$t/backup.gmd" "$t/first"
-  python3 - "$b" "$t" <<'PY'
-import pathlib,sys,json,subprocess,hashlib
-p=pathlib.Path(sys.argv[2]);r=json.loads(subprocess.check_output([sys.argv[1],"editor-read-save-receipt",str(p/"intent.gmdtxn")]))["intent"]
-assert r["source"]=="copy.gmd"
-assert r["before"]==hashlib.sha256((p/"first").read_bytes()).hexdigest()
-assert r["after"]==hashlib.sha256((p/"second").read_bytes()).hexdigest()
+ LF|CRLF) cmp "$t/copy.gmd" "$t/second"
+  python3 - "$t" <<'PY'
+import hashlib,pathlib,sys
+p=pathlib.Path(sys.argv[1]);kept=list((p/"data/goreemark/earlier").glob("*/*.gmd"))
+assert [f.read_bytes() for f in kept]==[(p/"first").read_bytes()]
+assert kept[0].parent.name==hashlib.sha256(str(p/"copy.gmd").encode()).hexdigest()
 PY
  ;;
- collision) test "$(cat "$t/copy.gmd")" = existing;test ! -e "$t/backup.gmd";test ! -e "$t/intent.gmdtxn";;
- lost) cmp "$t/copy.gmd" "$t/first";test ! -e "$t/backup.gmd";test ! -e "$t/intent.gmdtxn";;
+ collision) test "$(cat "$t/copy.gmd")" = existing;test ! -e "$t/data/goreemark";;
+ lost) cmp "$t/copy.gmd" "$t/first";test ! -e "$t/data/goreemark";;
  esac
  echo "$mode: verified copy binding and original preservation"
 done
