@@ -123,6 +123,13 @@ jobs:
           dpkg-deb -x "$deb" "$RUNNER_TEMP/age-interop"
       - name: Icon, start screens and menu entries
         run: python3 tools/check_native_start.py target/release/goreemark "$RUNNER_TEMP/native"
+      - name: Installation with its own Qt
+        run: |
+          set -eu
+          cmake -S native -B "$RUNNER_TEMP/native" -DGOREEMARK_WITH_QT=ON
+          cmake --build "$RUNNER_TEMP/native" --target goreemark-form-host goreemark-editor
+          cmake --install "$RUNNER_TEMP/native" --prefix "$RUNNER_TEMP/with-qt"
+          python3 tools/check_native_folder.py "$RUNNER_TEMP/with-qt"
       - name: Native form and viewer
         run: python3 tools/check_native_viewer.py target/release/goreemark "$RUNNER_TEMP/native/goreemark-form-host-tests" "$RUNNER_TEMP/age-interop/usr/bin/age-keygen"
       - name: Native editor, history and recovery

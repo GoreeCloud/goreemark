@@ -3,11 +3,15 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.9 |
+| Internal document revision | rev.10 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-27T15:38:19+00:00 |
+| Last edited | 2026-12-27T22:21:37+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
+
+## 0.1.0-dev.48 — 2026-12-27
+- Added: an installation can carry its own Qt, so that the Linux viewer and editor start without a Qt SDK, on X11 and on Wayland. Off unless asked for. See [HOST.md](HOST.md#with-its-own-qt-dev48).
+- Compatibility: the programs, the engine and documents are unchanged.
 
 ## 0.1.0-dev.47 — 2026-12-27
 - Added: a new, empty document shows a small page in the preview. The signs of GoreeMark come over from the writing side and become its parts, once. It stays still when the desktop asks for less movement, and the first letter makes it go away. See [EDITOR.md](EDITOR.md#the-page-of-a-new-document-dev47).
