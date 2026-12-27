@@ -183,6 +183,40 @@ Item{
   function press(name){const b=item(name);verify(b.visible,name);verify(b.enabled,name);b.clicked()}
   function local(name){return fixtures+encodeURIComponent(name)}
   function idle(){tryVerify(()=>!launcher.controller.busy,10000)}
+  // A new document: the signs become the page, once, and nothing waits for it.
+  function test_newPage_data(){return test_panels_data()}
+  function test_newPage(row){
+   const made=show(enginePath,null,{dark:row.dark,width:row.width,height:row.height}),wide=row.width>=720
+   const page=item("newPage"),picture=item("newPicture"),words=item("newWords"),preview=item("preview")
+   if(row.spacing)words.font.letterSpacing=row.spacing
+   if(!wide){verify(!page.visible);verify(!page.playing);keyClick("3",Qt.ControlModifier);tryVerify(()=>preview.visible)}
+   verify(page.visible);verify(page.played);verify(page.playing||page.still||page.moment===page.lasts)
+   // It lies inside the page, under the title, and takes no clicks or focus.
+   tryVerify(()=>all(preview,x=>x.objectName==="text_0").length===1);const title=all(preview,x=>x.objectName==="text_0")[0]
+   const under=()=>title.mapToItem(preview,0,title.height).y,first=()=>(picture.visible?picture:words).mapToItem(preview,0,0).y,last=()=>words.mapToItem(preview,0,words.height).y
+   tryVerify(()=>first()>=under()&&last()<=preview.height,5000,first()+" under "+under()+", "+last()+" in "+preview.height);verify(words.contentWidth<=preview.width)
+   verify(contrast(words.color,preview.canvas)>=4.5);verify(!page.activeFocus)
+   if(wide)compare(item("source").selectedText,"Untitled")
+   // The same moments as in the approved drawing.
+   page.end();verify(!page.playing);compare(page.moment,page.lasts)
+   for(const at of [.75,1,1.2,1.4,1.65,1.85,2.1,2.3,2.5,2.8]){page.moment=at;if(evidenceDirectory!==""){waitForRendering(window.contentItem,200);grabImage(preview).save(evidenceDirectory+"/new-"+row.tag+"-"+Math.round(at*100)+".png")}}
+   page.end();if(evidenceDirectory!==""){wait(100);grabImage(window.contentItem).save(evidenceDirectory+"/new-"+row.tag+".png")}
+   // Once for each document: leaving the page and coming back does not play it again.
+   keyClick("1",Qt.ControlModifier);tryVerify(()=>!page.visible);keyClick("3",Qt.ControlModifier);tryVerify(()=>page.visible);verify(!page.playing);compare(page.moment,page.lasts)
+   // The first letter makes it go away, also while it moves. Undo brings it back at rest.
+   page.still=false;page.played=false;page.begin();verify(page.playing);tryVerify(()=>page.moment>.2&&page.moment<page.lasts)
+   keyClick("1",Qt.ControlModifier);item("source").forceActiveFocus();if(wide)keyClick("2",Qt.ControlModifier)
+   item("source").select(item("source").text.indexOf("Untitled"),item("source").length-1);keyClick(Qt.Key_A);verify(made.dirty);verify(!page.visible);verify(!page.playing);compare(page.moment,page.lasts)
+   tryVerify(()=>made.valid,10000);compare(made.documentModel.blocks[0].text,"a")
+   item("source").undo();tryVerify(()=>!made.dirty);tryVerify(()=>made.valid,10000);if(wide)tryVerify(()=>page.visible);verify(!page.playing)
+   // It stays still when less movement is asked for, and stops at once when that is asked while it moves.
+   if(!wide){keyClick("3",Qt.ControlModifier);tryVerify(()=>page.visible)}
+   page.played=false;page.begin();verify(page.playing);page.still=true;verify(!page.playing);compare(page.moment,page.lasts)
+   page.played=false;page.begin();verify(!page.playing);compare(page.moment,page.lasts)
+  }
+  function test_newPageOnly(){
+   show(enginePath,"good.gmd");verify(!item("newPage").visible);verify(!item("newPage").played)
+  }
   function test_panels_data(){return [
    {tag:"light",dark:false,width:1100,height:760},{tag:"dark",dark:true,width:1100,height:760},{tag:"narrow",dark:false,width:390,height:860},{tag:"narrow-dark",dark:true,width:390,height:860},{tag:"smallest",dark:false,width:320,height:420},{tag:"wide-letters",dark:false,width:320,height:420,spacing:1.6}]}
   function test_panels(row){

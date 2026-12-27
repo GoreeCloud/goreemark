@@ -453,3 +453,17 @@ Paths are absolute. `BASE_BYTES` is the length of the opened text with LF ending
 - `native/tests/tst_editor_screen.qml`: the screens in light, dark, narrow and very small windows.
 
 Not covered: a real power cut, network disks, a real desktop, Wayland, a screen reader, very large text and high-contrast themes.
+
+## The page of a new document (dev.47)
+
+A new, empty document shows a small page in the preview, with the words “Your page appears here as you write.” The signs that GoreeMark is written with come over from the writing side, and each becomes a part of it: `#` the headline, `|||` the bars and `[ ]` the tick. At the end it is the page of the icon.
+
+- It takes 2.8 seconds and plays once for each new document. Then the page rests.
+- Nothing waits for it. The title is selected from the start, and the first letter makes the page go away, also while it moves. Undo back to the untouched document shows it again, at rest.
+- When the desktop asks for less movement, only the resting page is shown. When it is not seen, it stops.
+- In a narrow window it appears in Read, because Write has no page. It shrinks in a small window; without room for it, only the words are shown.
+- It takes no clicks and no focus. A screen reader gets the words, not the picture.
+
+The movement was drawn first and approved on December 27, 2026. It is made only for GoreeMark and is part of the program: `native/qml/NewPage.qml`, `new-page.svg` and `new-page-dark.svg`. No new dependency.
+
+Tests: `native/tests/tst_editor_screen.qml` checks it in light, dark, narrow and very small windows, with ten fixed moments for comparison with the drawing. Not covered: a real desktop, Wayland, a screen reader and very large text.
