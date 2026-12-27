@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.7 |
+| Internal document revision | rev.8 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-26T22:20:59+00:00 |
+| Last edited | 2026-12-27T15:38:19+00:00 |
 
 Implemented means present in this repository with automated tests on synthetic files. It does not mean released, installed or independently reviewed. [FEATURES.md](FEATURES.md) has the history by version.
 
@@ -16,6 +16,7 @@ Implemented means present in this repository with automated tests on synthetic f
 | Markdown tables with alignment and styled cells | Library, native viewer | Rust, Python, Qt | [VIEWER.md](VIEWER.md) |
 | Labeled notes, tips, warnings and details; light and dark colors | Native viewer | Qt | [VIEWER.md](VIEWER.md) |
 | Save in the same file, the last 10 earlier texts, questions when another program changed the file or a save was stopped | Native editor, command line | Rust, Qt | [EDITOR.md](EDITOR.md#save-dev46) |
+| Two animations made for GoreeMark: the icon after a save, and the page of a new document. Still when less movement is asked for | Native editor | Qt | [EDITOR.md](EDITOR.md#the-page-of-a-new-document-dev47) |
 | Panels beside the text for versions, lists, recovery and document details; which version in a list changed | Native editor, command line | Rust, Qt | [EDITOR.md](EDITOR.md#panels-dev45) |
 | Slim toolbar, Write, Both and Read views, command menu, light and dark colors | Native editor | Qt | [EDITOR.md](EDITOR.md#screen-dev44) |
 | Approved icon, application menu entries and a start screen | Native viewer, native editor | Python, Qt | [HOST.md](HOST.md#icon-and-start-screen-dev42) |

@@ -268,10 +268,15 @@ Pane{
    }
    Rectangle{visible:root.mode==="both";implicitWidth:1;Layout.fillHeight:true;color:root.line}
    DocumentView{
-    objectName:"preview";visible:root.mode!=="write"&&(root.wide||root.panel==="")
+    id:preview;objectName:"preview";visible:root.mode!=="write"&&(root.wide||root.panel==="")
     Layout.fillWidth:true;Layout.fillHeight:true;Layout.preferredWidth:1;Layout.preferredHeight:1
     controller:shown
     dark:root.dark
+    // Over the page and not in its layout. It takes no clicks and goes away with the first letter.
+    NewPage{
+     objectName:"newPage";parent:preview;anchors.fill:parent;look:root;dark:root.dark
+     visible:controller.unsavedNew&&!controller.dirty&&!!shown.documentModel.blocks
+    }
    }
    Rectangle{visible:root.wide&&root.panel!=="";implicitWidth:1;Layout.fillHeight:true;color:root.line}
    Item{

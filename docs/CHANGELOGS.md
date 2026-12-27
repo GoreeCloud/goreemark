@@ -3,11 +3,15 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.8 |
+| Internal document revision | rev.9 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-27T14:40:00+00:00 |
+| Last edited | 2026-12-27T15:38:19+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
+
+## 0.1.0-dev.47 — 2026-12-27
+- Added: a new, empty document shows a small page in the preview. The signs of GoreeMark come over from the writing side and become its parts, once. It stays still when the desktop asks for less movement, and the first letter makes it go away. See [EDITOR.md](EDITOR.md#the-page-of-a-new-document-dev47).
+- Compatibility: the engine, its commands, documents and records are unchanged. `DocumentView` and `FormView` are unchanged for other hosts.
 
 ## 0.1.0-dev.46 — 2026-12-26
 - Added: Save updates the same file in the Linux editor, with one press or Ctrl+S. See [EDITOR.md](EDITOR.md#save-dev46).

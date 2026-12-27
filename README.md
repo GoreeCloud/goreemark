@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.17 |
+| Internal document revision | rev.18 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T07:07:28+00:00 |
+| Last edited | 2026-12-27T15:38:19+00:00 |
 
 
 **Simple to write. Powerful to render.**
@@ -168,3 +168,6 @@ Saved versions, lists, recovery and document details open beside the text in the
 
 ## dev.46 Save
 Save updates the same file in the Linux editor. The last 10 earlier texts are kept on this computer, another program is never written over silently, and a stopped save loses no text. See docs/EDITOR.md.
+
+## dev.47 page of a new document
+A new, empty document in the Linux editor shows how the signs of GoreeMark become a page. It plays once and stays still when the desktop asks for less movement. See docs/EDITOR.md.
