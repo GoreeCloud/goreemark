@@ -1424,6 +1424,14 @@ pub fn verify_encrypted_catalog(
     )
 }
 
+// A helper process that a test starts inherits the folders other tests have open until it runs, and
+// their locks with them. Tests that start helpers or lock folders therefore take turns.
+#[cfg(test)]
+pub(crate) fn test_turn() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    TURN.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 #[cfg(test)]
 mod transaction_tests {
     use super::*;
@@ -1436,6 +1444,7 @@ mod transaction_tests {
     }
     #[test]
     fn interruptions_preserve_backup_and_known_bytes() {
+        let _turn = test_turn();
         for point in ["before_replace", "after_replace"] {
             let dir = std::env::temp_dir().join(format!(
                 "gmd-transaction-test-{}-{}",
@@ -1470,6 +1479,7 @@ mod transaction_tests {
     // persistence boundaries, and terminate only that owned child.
     #[test]
     fn process_termination_preserves_known_state() {
+        let _turn = test_turn();
         use std::io::{BufRead, BufReader};
         use std::os::unix::process::ExitStatusExt;
         use std::process::{Command, Stdio};

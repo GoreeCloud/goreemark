@@ -105,6 +105,7 @@ fn failed(v: &Value, reason: &str) {
 
 #[test]
 fn the_same_file_gets_the_text_and_keeps_its_rights() {
+    let _turn = crate::editor_io::test_turn();
     for mode in [0o600, 0o640, 0o644, 0o664, 0o755] {
         let r = Room::new();
         r.put("guide.gmd", OLD, mode);
@@ -134,6 +135,7 @@ fn the_same_file_gets_the_text_and_keeps_its_rights() {
 }
 #[test]
 fn windows_line_endings_stay() {
+    let _turn = crate::editor_io::test_turn();
     let r = Room::new();
     let (old, new) = (OLD.replace('\n', "\r\n"), NEW.replace('\n', "\r\n"));
     r.put("guide.gmd", &old, 0o644);
@@ -148,6 +150,7 @@ fn windows_line_endings_stay() {
 }
 #[test]
 fn ten_earlier_texts_stay_and_can_be_deleted() {
+    let _turn = crate::editor_io::test_turn();
     let r = Room::new();
     let text = |n: usize| format!("{OLD}Line {n}\n");
     let mut before = OLD.to_owned();
@@ -169,6 +172,7 @@ fn ten_earlier_texts_stay_and_can_be_deleted() {
 }
 #[test]
 fn another_program_is_never_written_over() {
+    let _turn = crate::editor_io::test_turn();
     let r = Room::new();
     r.put("guide.gmd", OTHER, 0o644);
     let v = r.save(OLD, NEW);
@@ -189,6 +193,7 @@ fn another_program_is_never_written_over() {
 }
 #[test]
 fn a_change_in_the_last_moment_is_found_and_given_back() {
+    let _turn = crate::editor_io::test_turn();
     for in_place in [true, false] {
         let r = Room::new();
         let (file, beside) = (r.file(), r.docs().join("beside"));
@@ -216,6 +221,7 @@ fn a_change_in_the_last_moment_is_found_and_given_back() {
 }
 #[test]
 fn a_lost_answer_can_be_asked_again() {
+    let _turn = crate::editor_io::test_turn();
     let r = Room::new();
     assert_eq!(r.save(OLD, NEW)["saved"], true);
     let again = r.save(OLD, NEW);
@@ -228,6 +234,7 @@ fn a_lost_answer_can_be_asked_again() {
 }
 #[test]
 fn a_copy_needs_no_original() {
+    let _turn = crate::editor_io::test_turn();
     let r = Room::new();
     fs::remove_file(r.file()).unwrap();
     let revision = editor::revision(OLD.as_bytes());
@@ -247,6 +254,7 @@ fn a_copy_needs_no_original() {
 }
 #[test]
 fn a_deleted_file_is_not_made_again() {
+    let _turn = crate::editor_io::test_turn();
     let r = Room::new();
     let file = r.file();
     MEANWHILE.with(|m| {
@@ -259,6 +267,7 @@ fn a_deleted_file_is_not_made_again() {
 }
 #[test]
 fn a_full_disk_leaves_everything_as_it_was() {
+    let _turn = crate::editor_io::test_turn();
     for point in ["journal", "stage", "earlier"] {
         let r = Room::new();
         assert_eq!(r.save(OLD, OTHER)["saved"], true);
@@ -275,6 +284,7 @@ fn a_full_disk_leaves_everything_as_it_was() {
 }
 #[test]
 fn what_cannot_be_kept_is_refused_before_writing() {
+    let _turn = crate::editor_io::test_turn();
     let r = Room::new();
     r.put("guide.gmd", OLD, 0o444);
     failed(&r.save(OLD, NEW), "read-only");
@@ -321,6 +331,7 @@ fn what_cannot_be_kept_is_refused_before_writing() {
 }
 #[test]
 fn two_windows_at_once_never_mix() {
+    let _turn = crate::editor_io::test_turn();
     let r = Room::new();
     let drafts: Vec<String> = (0..6).map(|n| format!("{OLD}Window {n}\n")).collect();
     let replies: Vec<Value> = std::thread::scope(|s| {
@@ -339,6 +350,7 @@ fn two_windows_at_once_never_mix() {
 /// Runs only as the other program of the next test, and stops hard at one point.
 #[test]
 fn stopped_child() {
+    let _turn = crate::editor_io::test_turn();
     let Some(root) = std::env::var_os("GMD_SAVE_ROOM") else {
         return;
     };
@@ -347,6 +359,7 @@ fn stopped_child() {
 }
 #[test]
 fn a_stop_at_any_moment_loses_no_text() {
+    let _turn = crate::editor_io::test_turn();
     for point in [
         "journal", "empty", "half", "staged", "kept", "changed", "synced", "removed",
     ] {
@@ -401,6 +414,7 @@ fn a_stop_at_any_moment_loses_no_text() {
 }
 #[test]
 fn a_window_that_is_still_open_saves_again_after_a_stop() {
+    let _turn = crate::editor_io::test_turn();
     let r = Room::new();
     let status = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "file_save::tests::stopped_child"])
@@ -419,6 +433,7 @@ fn a_window_that_is_still_open_saves_again_after_a_stop() {
 }
 #[test]
 fn a_foreign_record_is_not_used() {
+    let _turn = crate::editor_io::test_turn();
     let r = Room::new();
     assert_eq!(r.save(OLD, NEW)["saved"], true);
     let folder = fs::read_dir(r.store()).unwrap().next().unwrap().unwrap();
