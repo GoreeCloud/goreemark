@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.7 |
+| Internal document revision | rev.8 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-26T22:20:59+00:00 |
+| Last edited | 2026-12-27T14:40:00+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
 
@@ -19,6 +19,7 @@ Development versions only. Nothing here is a release, and each entry links to it
 - Fixed: Save pressed right after the last letter was ignored until the text had been checked. It now waits for the check.
 - Fixed: a copy can be saved after another program changed or deleted the original.
 - Dependency: rustix 1.1.7, for the step in which two files change places. See [THIRD-PARTY.md](THIRD-PARTY.md).
+- Tests: the engine's save tests take turns. A helper process started by one test could briefly hold the folder lock of another, so a check sometimes failed without a fault in saving (December 27, 2026).
 - Compatibility: existing commands, documents and records are unchanged. `DocumentView` and `FormView` are unchanged for other hosts.
 
 ## 0.1.0-dev.45 — 2026-12-26
