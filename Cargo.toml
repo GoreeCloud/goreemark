@@ -16,13 +16,15 @@ required-features = ["programs"]
 [features]
 default = ["programs"]
 # Everything that the programs on a computer need: signing, encryption, new identities
-# and saving. Without it, the engine reads documents and packages and has no source of
-# randomness, no keys and no files.
-programs = ["dep:age", "dep:ed25519-dalek", "dep:getrandom", "dep:rustix", "dep:ssh-key", "dep:zeroize"]
+# and saving. Without it, the engine reads documents and has no source of randomness, no
+# keys and no files.
+programs = ["packages", "dep:age", "dep:ed25519-dalek", "dep:getrandom", "dep:rustix", "dep:ssh-key", "dep:zeroize"]
+# Opening and making .gmdx packages.
+packages = ["dep:zip"]
 
 [dependencies]
 pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
-zip = { version = "=9.9.0", default-features = false }
+zip = { version = "=9.9.0", default-features = false, optional = true }
 sha2 = "=0.10.9"
 png = "=0.18.1"
 base64 = "=0.22.1"

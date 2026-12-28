@@ -12,7 +12,7 @@ Development versions only. Nothing here is a release, and each entry links to it
 ## 0.1.0-dev.49 — 2026-12-27
 - Added: a page model for web apps, with the level of headings, nested lists, tick boxes, where links lead, and the source bytes of every part (`src/page.rs`). It comes with a WebAssembly module that imports nothing. See [web/README.md](../web/README.md).
 - Added: `Document::parse_extended` reads a file without the profile marker with tables, strikethrough and tick boxes, as most Markdown is written.
-- Added: the feature `programs`, on by default, holds signing, encryption, new identities and saving. Without it the engine has no keys, no randomness and no files; the module for web apps is built that way.
+- Added: the feature `programs`, on by default, holds signing, encryption, new identities, saving and, with `packages`, `.gmdx` packages. Without it the engine has no keys, no randomness and no files; the module for web apps is built that way.
 - Compatibility: the existing commands, models, records and the Linux programs are unchanged. `Document::parse` reads every file as before.
 
 ## 0.1.0-dev.48 — 2026-12-27
