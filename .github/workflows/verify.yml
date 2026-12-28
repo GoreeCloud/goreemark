@@ -23,6 +23,19 @@ jobs:
         run: cargo +1.99.1 test --locked
       - name: Release-profile build
         run: cargo +1.99.1 build --locked --release
+      - name: Page model as WebAssembly for web apps
+        run: |
+          set -eu
+          rustup target add --toolchain 1.99.1 wasm32-unknown-unknown
+          sh web/build.sh
+          node web/check.mjs target/wasm32-unknown-unknown/web/goreemark_web.wasm
+      - name: Hand out the WebAssembly module
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: goreemark-web
+          path: target/wasm32-unknown-unknown/web/goreemark_web.wasm
+          retention-days: 14
+          if-no-files-found: error
       - name: CommonMark safe-renderer baseline
         run: |
           set -eu

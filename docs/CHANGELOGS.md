@@ -3,11 +3,16 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.10 |
+| Internal document revision | rev.11 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-27T22:21:37+00:00 |
+| Last edited | 2026-12-28T00:35:00+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
+
+## 0.1.0-dev.49 — 2026-12-27
+- Added: a page model for web apps, with the level of headings, nested lists, tick boxes, where links lead, and the source bytes of every part (`src/page.rs`). It comes with a WebAssembly module that imports nothing. See [web/README.md](../web/README.md).
+- Added: `Document::parse_extended` reads a file without the profile marker with tables, strikethrough and tick boxes, as most Markdown is written.
+- Compatibility: the existing commands, models, records and the Linux programs are unchanged. `Document::parse` reads every file as before.
 
 ## 0.1.0-dev.48 — 2026-12-27
 - Added: an installation can carry its own Qt, so that the Linux viewer and editor start without a Qt SDK, on X11 and on Wayland. Off unless asked for. See [HOST.md](HOST.md#with-its-own-qt-dev48).

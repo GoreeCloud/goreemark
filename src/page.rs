@@ -249,18 +249,33 @@ impl<'a, I: Iterator<Item = (Event<'a>, Range<usize>)>> Reader<'_, 'a, I> {
                         return Err(Error::OutputLimit);
                     }
                     let cell = self.text(|t| matches!(t, TagEnd::TableCell))?;
-                    rows.last_mut().ok_or(Error::InvalidStructure)?.push(json!(cell));
+                    rows.last_mut()
+                        .ok_or(Error::InvalidStructure)?
+                        .push(json!(cell));
                 }
                 Event::End(TagEnd::Table) => {
-                    let head = if rows.is_empty() { Vec::new() } else { rows.remove(0) };
-                    return self.block("table", span, json!({"align":align,"head":head,"rows":rows}));
+                    let head = if rows.is_empty() {
+                        Vec::new()
+                    } else {
+                        rows.remove(0)
+                    };
+                    return self.block(
+                        "table",
+                        span,
+                        json!({"align":align,"head":head,"rows":rows}),
+                    );
                 }
                 _ => return Err(Error::InvalidStructure),
             }
         }
         Err(Error::InvalidStructure)
     }
-    fn list(&mut self, start: Option<u64>, span: &Range<usize>, depth: usize) -> Result<Json, Error> {
+    fn list(
+        &mut self,
+        start: Option<u64>,
+        span: &Range<usize>,
+        depth: usize,
+    ) -> Result<Json, Error> {
         let mut items = Vec::new();
         while let Some((event, at)) = self.next() {
             match event {
@@ -307,14 +322,19 @@ impl<'a, I: Iterator<Item = (Event<'a>, Range<usize>)>> Reader<'_, 'a, I> {
                         .next_if(|(e, _)| matches!(e, Event::TaskListMarker(_)))
                     {
                         let offset = self.doc.body_offset;
-                        *task = Some(json!({"done":done,"at":[offset + at.start, offset + at.end]}));
+                        *task =
+                            Some(json!({"done":done,"at":[offset + at.start, offset + at.end]}));
                     }
                     let runs = self.text(|t| matches!(t, TagEnd::Paragraph))?;
                     self.block("text", &span, json!({ "runs": runs }))?
                 }
                 Event::Start(Tag::Heading { level, .. }) => {
                     let runs = self.text(|t| matches!(t, TagEnd::Heading(_)))?;
-                    self.block("heading", &span, json!({"level":level as usize,"runs":runs}))?
+                    self.block(
+                        "heading",
+                        &span,
+                        json!({"level":level as usize,"runs":runs}),
+                    )?
                 }
                 Event::Start(Tag::BlockQuote(_)) => {
                     let blocks = self.blocks(depth + 1, &mut None)?;
@@ -357,7 +377,11 @@ pub fn page(doc: &Document<'_>) -> Result<Json, Error> {
         "body": doc.body_offset,
         "blocks": blocks,
     });
-    if serde_json::to_vec(&result).map_err(|_| Error::OutputLimit)?.len() > MAX_PAGE {
+    if serde_json::to_vec(&result)
+        .map_err(|_| Error::OutputLimit)?
+        .len()
+        > MAX_PAGE
+    {
         return Err(Error::OutputLimit);
     }
     Ok(result)

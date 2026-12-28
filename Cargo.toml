@@ -23,3 +23,15 @@ getrandom = "=0.4.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "=1.1.7", default-features = false, features = ["std", "fs", "process"] }
+
+[workspace]
+members = ["web"]
+
+# The page model as WebAssembly for web apps, see web/README.md.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
