@@ -80,7 +80,7 @@ impl Table {
         json!({"kind":"table","title":"","headers":self.headers,"rows":self.rows,"align":self.align,"header_runs":self.header_runs,"row_runs":self.row_runs})
     }
 }
-fn visual(v: &Visual, form: &mut usize) -> Json {
+pub(crate) fn visual(v: &Visual, form: &mut usize) -> Json {
     match v {
         Visual::Form(f) => {
             *form += 1;

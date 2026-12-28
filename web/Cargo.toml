@@ -1,0 +1,23 @@
+[package]
+name = "goreemark-web"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.99"
+license = "Apache-2.0"
+description = "The GoreeMark page model as WebAssembly, for web apps on their own server"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+goreemark = { path = ".." }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]
