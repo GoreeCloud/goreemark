@@ -65,8 +65,8 @@ Panel{
   onOpened:autoKeys.text=page.keys
   onAccepted:page.keys=autoKeys.text
  }
- FileDialog{id:checkpointPicker;title:"Save an unlocked recovery copy";fileMode:FileDialog.SaveFile;nameFilters:["Recovery copies (*.gmdrecover)"];defaultSuffix:"gmdrecover";onAccepted:page.controller.checkpointUrl(selectedFile)}
- FileDialog{id:encryptedDestination;title:"Save a locked recovery copy";fileMode:FileDialog.SaveFile;nameFilters:["Locked recovery copies (*.gmdrecover.age)"];defaultSuffix:"gmdrecover.age";onAccepted:{encryptedCopy.chosen=selectedFile;encryptedCopy.open()}}
+ SaveDialog{id:checkpointPicker;title:"Save an unlocked recovery copy";nameFilters:["Recovery copies (*.gmdrecover)"];defaultSuffix:"gmdrecover";onAccepted:page.controller.checkpointUrl(chosenFile)}
+ SaveDialog{id:encryptedDestination;title:"Save a locked recovery copy";nameFilters:["Locked recovery copies (*.gmdrecover.age)"];defaultSuffix:"gmdrecover.age";onAccepted:{encryptedCopy.chosen=chosenFile;encryptedCopy.open()}}
  Ask{
   id:encryptedCopy;objectName:"encryptedCopyDialog";property url chosen
   look:page.look;title:"Who can open it?";yes:"Lock and copy";yesName:"confirmEncryptedCopy";ready:copyKeys.text.trim().length>0&&copyKeys.text.length<=1040

@@ -29,5 +29,5 @@ Panel{
   Press{objectName:"confirmIdentity";look:page.look;text:"Save the copy";enabled:!controller.unsavedNew&&controller.valid&&!controller.dirty;Layout.topMargin:12;onClicked:identityDestination.open()}
   Notice{objectName:"identityStatus";look:page.look;problem:controller.identityProblem;text:controller.identityNotice;Layout.topMargin:14}
  }
- FileDialog{id:identityDestination;title:"Save the copy";fileMode:FileDialog.SaveFile;nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:page.saveTo(selectedFile)}
+ SaveDialog{id:identityDestination;title:"Save the copy";nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:page.saveTo(chosenFile)}
 }

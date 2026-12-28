@@ -57,7 +57,7 @@ Panel{
    onClicked:page.make()}
  }
  FileDialog{id:catalogRecords;title:"Choose versions";fileMode:FileDialog.OpenFiles;nameFilters:["Versions (*.gmdrev *.gmdrev.age)"];onAccepted:page.records=selectedFiles}
- FileDialog{id:catalogDestination;title:"Save the list";fileMode:FileDialog.SaveFile;nameFilters:["Lists (*.gmdcat)"];defaultSuffix:"gmdcat";onAccepted:page.destination=selectedFile}
- FileDialog{id:encryptedCatalogDestination;title:"Save the locked list";fileMode:FileDialog.SaveFile;nameFilters:["Locked lists (*.gmdcat.age)"];defaultSuffix:"gmdcat.age";onAccepted:page.destination=selectedFile}
+ SaveDialog{id:catalogDestination;title:"Save the list";nameFilters:["Lists (*.gmdcat)"];defaultSuffix:"gmdcat";onAccepted:page.destination=chosenFile}
+ SaveDialog{id:encryptedCatalogDestination;title:"Save the locked list";nameFilters:["Locked lists (*.gmdcat.age)"];defaultSuffix:"gmdcat.age";onAccepted:page.destination=chosenFile}
  FileDialog{id:encryptedCatalogRecordKey;title:"Choose the key file that opens the versions";fileMode:FileDialog.OpenFile;onAccepted:page.recordIdentity=selectedFile}
 }

@@ -24,7 +24,7 @@ Pane{
  function fileName(place){const last=place.toString().replace(/\/+$/,"").split("/").pop();if(!place.toString().startsWith("file:"))return last;try{return decodeURIComponent(last)}catch(e){return last}}
  function title(place){return fileName(place).replace(/(\.gmdrev|\.gmdcat|\.gmdrecover)?(\.age)?$/,"").replace(/\.(gmd|gmdtxn)$/,"")}
  signal nameRefused()
- FileDialog{id:destination;title:controller.unsavedNew?"Save the document":"Save a copy";onRejected:root.nameRefused();fileMode:FileDialog.SaveFile;nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:controller.saveUrl(selectedFile)}
+ SaveDialog{id:destination;title:controller.unsavedNew?"Save the document":"Save a copy";onRejected:root.nameRefused();nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:controller.saveUrl(chosenFile)}
  // Times are shown the way this computer writes them.
  function clock(ms){return new Date(ms).toLocaleTimeString(Qt.locale(),Locale.ShortFormat)}
  function daysAgo(ms){const day=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();return Math.round((day(new Date())-day(new Date(ms)))/86400000)}
@@ -253,10 +253,18 @@ Pane{
      font.family:"monospace";font.pixelSize:16;selectByMouse:true
      leftPadding:20;rightPadding:20;topPadding:16;bottomPadding:16
      color:root.ink;selectionColor:root.accent;selectedTextColor:root.canvas;background:null
-     readOnly:!controller.openedSource||controller.locked
+     // Qt moves the cursor to the end each time a text area is locked or unlocked. It goes back here.
+     readonly property bool held:!controller.openedSource||controller.locked
+     readOnly:true
+     function hold(){
+      const at=cursorPosition,from=selectionStart,to=selectionEnd;readOnly=held
+      if(from===to)cursorPosition=at;else if(at===from)select(to,from);else select(from,to)
+     }
+     onHeldChanged:hold()
      Accessible.name:"GoreeMark source"
      onTextChanged:if(controller.openedSource)controller.update(text)
      Component.onCompleted:{
+      readOnly=held
       if(controller.openedSource)source.text=controller.source
       // Typing replaces the placeholder title of a new document.
       if(controller.unsavedNew){const at=text.indexOf("Untitled");forceActiveFocus();if(at>=0)select(at,at+8)}
