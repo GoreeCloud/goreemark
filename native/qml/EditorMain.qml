@@ -7,7 +7,9 @@ ApplicationWindow{
  property var controller:launcher?launcher.controller:null
  property bool discardApproved:false
  // Follows the desktop. The palette gives every dialog the same colors.
- property bool dark:Application.styleHints.colorScheme===Qt.Dark
+ // The desktop's own answer comes first. Without one, Qt's.
+ property QtObject desktop:null
+ property bool dark:desktop!==null&&desktop.known?desktop.dark:Application.styleHints.colorScheme===Qt.Dark
  color:dark?"#171717":"#FFFFFF"
  palette{
   window:window.dark?"#211F1F":"#FFFFFF";windowText:window.dark?"#F2EDEC":"#2A1512"
@@ -38,7 +40,7 @@ ApplicationWindow{
  Connections{target:content.item;ignoreUnknownSignals:true;function onNameRefused(){window.closeAfterSave=false}}
  Ask{
   id:closePrompt;objectName:"closePrompt";look:window.look;title:window.canStillSave?"Save before you close?":"Close without saving?";no:"Keep writing"
-  other:"Don’t save";otherName:"discardDraft";yes:window.savesHere?"Save and close":"Save a copy and close";yesName:"saveAndClose";asks:window.canStillSave
+  other:"Don’t save";otherName:"discardDraft";yes:window.savesHere||(!!window.controller&&window.controller.unsavedNew)?"Save and close":"Save a copy and close";yesName:"saveAndClose";asks:window.canStillSave
   Words{look:window.look;soft:true;text:!window.controller?"":(window.controller.unsavedNew?"Your new document":"“"+window.look.fileName(window.controller.documentPath)+"”")+" has changes that aren’t saved."+(window.canStillSave?"":" The text needs a correction before it can be saved. You can make a recovery copy under More.")}
   onAccepted:{window.closeAfterSave=true;window.look.save()}
   onOtherChosen:{window.discardApproved=true;window.close()}

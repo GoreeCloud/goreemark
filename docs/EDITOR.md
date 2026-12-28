@@ -466,4 +466,13 @@ A new, empty document shows a small page in the preview, with the words “Your 
 
 The movement was drawn first and approved on December 27, 2026. It is made only for GoreeMark and is part of the program: `native/qml/NewPage.qml`, `new-page.svg` and `new-page-dark.svg`. No new dependency.
 
-Tests: `native/tests/tst_editor_screen.qml` checks it in light, dark, narrow and very small windows, with ten fixed moments for comparison with the drawing. Not covered: a real desktop, Wayland, a screen reader and very large text.
+Tests: `native/tests/tst_editor_screen.qml` checks it in light, dark, narrow and very small windows, with ten fixed moments for comparison with the drawing. Not covered: a person using it on a real desktop, a screen reader and very large text.
+
+## On a GNOME desktop (dev.49)
+
+- **Names of new files:** the ending may be left out. `SaveDialog.qml` adds it, because GNOME gives back the name as it was typed. An existing file is still refused, never replaced.
+- **Dark or light:** `desktop.cpp` asks the desktop portal once at the start, for a quarter of a second at most, and follows later changes. Without an answer, Qt's own answer counts.
+- **Cursor:** the text is locked for a moment during a save. The cursor and a selection are put back afterwards, because Qt moves them to the end.
+- **Not followed yet:** a larger text size of the desktop.
+
+Tests: `goreemark-desktop-tests` with a made-up portal on a private session bus, `tst_editor_screen.qml` for file names, `tst_save.qml` and `tst_start.qml` for the cursor. The editor was also tried in a private, invisible GNOME 46 Wayland session with typed keys: a new document, its first and second save, closing, opening, and dark colors.

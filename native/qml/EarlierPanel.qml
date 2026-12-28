@@ -40,5 +40,5 @@ Panel{
    }
   }
  }
- FileDialog{id:copyPicker;title:"Save the earlier text as a new file";fileMode:FileDialog.SaveFile;nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:page.controller.copyEarlier(selectedFile)}
+ SaveDialog{id:copyPicker;title:"Save the earlier text as a new file";nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:page.controller.copyEarlier(chosenFile)}
 }

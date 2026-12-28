@@ -107,8 +107,11 @@ Item{
    made.saveUrl(fixtures+"link.gmd");verify(made.error.includes("already exists"));verify(made.unsavedNew)
    made.saveUrl(fixtures+"none/created.gmd");tryVerify(()=>!made.busy);verify(made.error.includes("Your text is still here"));verify(made.unsavedNew);verify(made.dirty)
    source.insert(source.length,"\nBread\n");tryVerify(()=>made.valid,10000)
+   const place=source.text.indexOf("milk")+4;source.cursorPosition=place
    made.saveUrl(fixtures+"created.gmd");tryVerify(()=>!made.unsavedNew,10000)
    verify(made.valid);verify(!made.dirty);compare(made.status,"Saved.")
+   // Writing goes on in the same place, and Undo still works.
+   wait(50);compare(source.cursorPosition,place);verify(source.canUndo)
    compare(findChild(root,"documentName").text,"created.gmd");verify(findChild(root,"documentName").Accessible.name.endsWith("/created.gmd"));verify(findChild(root,"documentState").text.startsWith("Saved at "));compare(findChild(window,"save").text,"Save")
    verify(findChild(window,"confirmIdentity").enabled)
    // From here it is an ordinary document: later edits are checked against the saved file.

@@ -72,7 +72,7 @@ Panel{
   }
  }
  FileDialog{id:receiptPicker;title:"Open a safety note";fileMode:FileDialog.OpenFile;nameFilters:["Safety notes (*.gmdtxn)"];onAccepted:page.controller.readReceipt(selectedFile)}
- FileDialog{id:recoveredPicker;title:"Save the new text";fileMode:FileDialog.SaveFile;nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:{recoveryConfirm.chosen=selectedFile;recoveryConfirm.open()}}
+ SaveDialog{id:recoveredPicker;title:"Save the new text";nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:{recoveryConfirm.chosen=chosenFile;recoveryConfirm.open()}}
  Ask{
   id:recoveryConfirm;objectName:"transactionConfirm";property url chosen;property bool useBackup:false
   look:page.look;title:"Save the new text?";yes:"Save it"
