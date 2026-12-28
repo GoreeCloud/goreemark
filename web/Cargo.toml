@@ -11,4 +11,4 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-goreemark = { path = ".." }
+goreemark = { path = "..", default-features = false }

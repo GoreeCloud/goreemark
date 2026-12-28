@@ -2,13 +2,15 @@
 //! Bounded, inert document rendering. No filesystem or network access.
 use pulldown_cmark::{html, CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
 use std::{fmt, ops::Range};
+#[cfg(feature = "programs")]
 pub mod authentication;
+#[cfg(feature = "programs")]
 pub mod confidential;
 pub mod editor;
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "programs", target_os = "linux"))]
 pub mod editor_io;
 pub mod expression;
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "programs", target_os = "linux"))]
 pub mod file_save;
 pub mod host;
 pub mod identity;
@@ -19,6 +21,7 @@ pub mod migration;
 pub mod package;
 pub mod page;
 pub mod reactive;
+#[cfg(feature = "programs")]
 pub mod sdk;
 pub mod structure;
 pub mod viewer;
