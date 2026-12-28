@@ -31,5 +31,5 @@ If a call ends with a trap, throw the instance away and make a new one.
     sh web/build.sh
     node web/check.mjs target/wasm32-unknown-unknown/web/goreemark_web.wasm
 
-An app that ships the module must ship the licenses of what is in it, see
-[docs/THIRD-PARTY.md](../docs/THIRD-PARTY.md).
+An app that ships the module ships [NOTICES.txt](NOTICES.txt) and the
+[license](../LICENSE) with it.

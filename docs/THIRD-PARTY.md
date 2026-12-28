@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.9 |
+| Internal document revision | rev.10 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-27T22:21:37+00:00 |
+| Last edited | 2026-12-28T00:36:00+00:00 |
 
 Cargo.lock pins crates.io registry checksums. Local package manifests inspected:
 - pulldown-cmark 0.13.6 and pulldown-cmark-escape 0.11.0 — MIT; https://github.com/raphlinus/pulldown-cmark
@@ -244,3 +244,6 @@ getrandom 0.4.4 (MIT OR Apache-2.0, https://github.com/rust-random/getrandom) is
 
 ## dev.46 file step dependency
 Direct addition, Linux only: rustix 1.1.7, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, https://github.com/bytecodealliance/rustix, default features off, `std`, `fs` and `process` on. It offers `renameat2` with `RENAME_EXCHANGE`, extended attributes and `access` without unsafe code in this repository; the standard library has none of them. It brings linux-raw-sys 0.12.1 (same licenses, https://github.com/sunfishcode/linux-raw-sys) and errno 0.3.15 (MIT OR Apache-2.0, https://github.com/lambda-fairy/rust-errno), and needs libc 0.2.192 instead of 0.2.191. The manifests were read locally. This is not an upstream source review or a vulnerability clearance.
+
+## dev.50 the module for web apps
+`goreemark_web.wasm` is a binary that other apps ship. It is built without the features `programs` and `packages`, so signing, encryption, randomness and ZIP are not in it. What is in it was read from the file names in a build with debug information: 18 of the crates above, no new one, all usable under the MIT License. [web/NOTICES.txt](../web/NOTICES.txt) names them and goes with the module. Look again when a dependency changes.
