@@ -1,3 +1,4 @@
+#include "desktop.h"
 #include "editorcontroller.h"
 #include "launcher.h"
 #include <QGuiApplication>
@@ -12,6 +13,7 @@ int main(int argc,char **argv){
  // From the application menu there is no document yet, or only a document.
  const bool chosen=args.size()<3;
  QQuickStyle::setStyle("Basic");
+ Desktop desktop;
  EditorController controller;
  Launcher launcher(Launcher::installedEngine(),{".gmd"},"openedSource",[](const QString &binary,const QString &document,QObject *parent)->QObject *{
   auto *created=new EditorController(parent);created->start(binary,document);return created;
@@ -20,8 +22,8 @@ int main(int argc,char **argv){
   auto *created=new EditorController(parent);created->startNew(binary);return created;
  });
  QQmlApplicationEngine engine;
- if(chosen)engine.setInitialProperties({{"launcher",QVariant::fromValue(&launcher)}});
- else engine.setInitialProperties({{"controller",QVariant::fromValue(&controller)}});
+ if(chosen)engine.setInitialProperties({{"desktop",QVariant::fromValue(&desktop)},{"launcher",QVariant::fromValue(&launcher)}});
+ else engine.setInitialProperties({{"desktop",QVariant::fromValue(&desktop)},{"controller",QVariant::fromValue(&controller)}});
  engine.load(QUrl("qrc:/qml/EditorMain.qml"));
  if(engine.rootObjects().isEmpty())return 1;
  if(!chosen)controller.start(args[1],args[2]);else if(args.size()==2)launcher.openPath(args[1]);

@@ -106,7 +106,7 @@ Panel{
   Words{look:page.look;soft:true;text:"You can’t get them back. The document itself and the versions you saved stay."}
   onAccepted:page.controller.deleteEarlier()
  }
- FileDialog{id:snapshotPicker;title:"Save a version";fileMode:FileDialog.SaveFile;nameFilters:["Versions (*.gmdrev)"];defaultSuffix:"gmdrev";onAccepted:{snapshotConfirm.chosen=selectedFile;snapshotConfirm.open()}}
+ SaveDialog{id:snapshotPicker;title:"Save a version";nameFilters:["Versions (*.gmdrev)"];defaultSuffix:"gmdrev";onAccepted:{snapshotConfirm.chosen=chosenFile;snapshotConfirm.open()}}
  Ask{
   id:snapshotConfirm;objectName:"snapshotConfirm";property url chosen
   look:page.look;title:"Save a version anyone can read?";yes:"Save version"
@@ -114,7 +114,7 @@ Panel{
   onAccepted:page.controller.snapshotUrl(chosen)
   onClosed:chosen=""
  }
- FileDialog{id:encryptedSnapshotPicker;title:"Save a locked version";fileMode:FileDialog.SaveFile;nameFilters:["Locked versions (*.gmdrev.age)"];defaultSuffix:"gmdrev.age";onAccepted:{encryptedSnapshot.chosen=selectedFile;encryptedSnapshot.open()}}
+ SaveDialog{id:encryptedSnapshotPicker;title:"Save a locked version";nameFilters:["Locked versions (*.gmdrev.age)"];defaultSuffix:"gmdrev.age";onAccepted:{encryptedSnapshot.chosen=chosenFile;encryptedSnapshot.open()}}
  Ask{
   id:encryptedSnapshot;objectName:"encryptedSnapshot";property url chosen
   look:page.look;title:"Who can open it?";yes:"Lock and save";yesName:"confirmEncryptedSnapshot";ready:revisionKeys.text.trim().length>0&&revisionKeys.text.length<=1040
@@ -126,8 +126,8 @@ Panel{
  FileDialog{id:historyPicker;title:"Open a version";fileMode:FileDialog.OpenFile;nameFilters:["Versions (*.gmdrev *.gmdrev.age)"];onAccepted:page.pick(selectedFile)}
  FileDialog{id:comparePicker;title:"Compare with another version";fileMode:FileDialog.OpenFile;nameFilters:["Versions (*.gmdrev)"];onAccepted:page.controller.compareRevision(selectedFile)}
  FileDialog{id:encryptedComparePicker;title:"Compare with another locked version";fileMode:FileDialog.OpenFile;nameFilters:["Locked versions (*.gmdrev.age)"];onAccepted:{protectedAction.mode="compare";protectedAction.record=selectedFile;protectedAction.open()}}
- FileDialog{id:historyDestination;title:"Bring it back as a new file";fileMode:FileDialog.SaveFile;nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:page.controller.restoreRevision(selectedFile)}
- FileDialog{id:plaintextExportPicker;title:"Bring it back as a new file that isn’t locked";fileMode:FileDialog.SaveFile;nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:{protectedAction.mode="export";protectedAction.record=selectedFile;protectedAction.open()}}
+ SaveDialog{id:historyDestination;title:"Bring it back as a new file";nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:page.controller.restoreRevision(chosenFile)}
+ SaveDialog{id:plaintextExportPicker;title:"Bring it back as a new file that isn’t locked";nameFilters:["GoreeMark (*.gmd)"];defaultSuffix:"gmd";onAccepted:{protectedAction.mode="export";protectedAction.record=chosenFile;protectedAction.open()}}
  FileDialog{id:leftIdentityPicker;title:"Choose the key file";fileMode:FileDialog.OpenFile;onAccepted:protectedAction.leftIdentity=selectedFile}
  FileDialog{id:rightIdentityPicker;title:"Choose the key file for the other version";fileMode:FileDialog.OpenFile;onAccepted:protectedAction.rightIdentity=selectedFile}
  Ask{

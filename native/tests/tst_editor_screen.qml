@@ -214,6 +214,24 @@ Item{
    page.played=false;page.begin();verify(page.playing);page.still=true;verify(!page.playing);compare(page.moment,page.lasts)
    page.played=false;page.begin();verify(!page.playing);compare(page.moment,page.lasts)
   }
+  // Some desktops give back a file name exactly as it was typed.
+  Component{id:saveDialog;SaveDialog{}}
+  function test_fileNames_data(){return [
+   {tag:"typed without an ending",suffix:"gmd",typed:"file:///a/liste",becomes:"file:///a/liste.gmd"},{tag:"complete",suffix:"gmd",typed:"file:///a/liste.gmd",becomes:"file:///a/liste.gmd"},
+   {tag:"other ending",suffix:"gmd",typed:"file:///a/liste.txt",becomes:"file:///a/liste.txt.gmd"},{tag:"dot at the end",suffix:"gmd",typed:"file:///a/liste.",becomes:"file:///a/liste.gmd"},
+   {tag:"spaces and signs",suffix:"gmd",typed:"file:///a/50%25%20%23%201%3F",becomes:"file:///a/50%25%20%23%201%3F.gmd"},{tag:"dots in the name",suffix:"gmd",typed:"file:///a.b/2026.12.27",becomes:"file:///a.b/2026.12.27.gmd"},
+   {tag:"two endings",suffix:"gmdrev.age",typed:"file:///a/old",becomes:"file:///a/old.gmdrev.age"},{tag:"first of two",suffix:"gmdrev.age",typed:"file:///a/old.gmdrev",becomes:"file:///a/old.gmdrev.age"},
+   {tag:"both of two",suffix:"gmdrev.age",typed:"file:///a/old.gmdrev.age",becomes:"file:///a/old.gmdrev.age"},{tag:"nothing chosen",suffix:"gmd",typed:"",becomes:""}]}
+  function test_fileNames(row){
+   const dialog=saveDialog.createObject(null,{defaultSuffix:row.suffix});verify(dialog)
+   compare(dialog.withEnding(row.typed).toString(),row.becomes);dialog.destroy()
+  }
+  // The desktop's own answer comes before Qt's, and it is followed while the window is open.
+  function test_desktop(){
+   const answer=Qt.createQmlObject("import QtQuick;QtObject{property bool known:true;property bool dark:true}",window||this)
+   show(enginePath,"good.gmd",{desktop:answer});verify(window.dark);verify(item("preview").dark)
+   answer.dark=false;verify(!window.dark);answer.known=false;compare(window.dark,Application.styleHints.colorScheme===Qt.Dark)
+  }
   function test_newPageOnly(){
    show(enginePath,"good.gmd");verify(!item("newPage").visible);verify(!item("newPage").played)
   }

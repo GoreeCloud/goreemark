@@ -75,6 +75,8 @@ def main():
     clean = {k: v for k, v in os.environ.items() if not k.startswith("GMD_")}
     clean["QT_QUICK_BACKEND"] = "software"
     source = repo / "integration/freedesktop"
+    # Every window that names a new file adds a missing ending. See SaveDialog.qml.
+    assert [f.name for f in sorted((repo / "native/qml").glob("*.qml")) if "FileDialog.SaveFile" in f.read_text()] == ["SaveDialog.qml"]
     assert hashlib.sha256((source / "com.goreecloud.goreemark.svg").read_bytes()).hexdigest() == ICON
     with tempfile.TemporaryDirectory(prefix="gmd-native-start-") as tmp:
         p = pathlib.Path(tmp).resolve()

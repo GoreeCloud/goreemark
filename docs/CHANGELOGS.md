@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.11 |
+| Internal document revision | rev.12 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-28T00:31:00+00:00 |
+| Last edited | 2026-12-28T01:09:46+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
 
@@ -14,6 +14,15 @@ Development versions only. Nothing here is a release, and each entry links to it
 - Added: `Document::parse_extended` reads a file without the profile marker with tables, strikethrough and tick boxes, as most Markdown is written.
 - Added: the feature `programs`, on by default, holds signing, encryption, new identities, saving and, with `packages`, `.gmdx` packages. Without it the engine has no keys, no randomness and no files; the module for web apps is built that way.
 - Compatibility: the existing commands, models, records and the Linux programs are unchanged. `Document::parse` reads every file as before.
+
+## 0.1.0-dev.49 — 2026-12-27
+Found while trying the Linux editor in a GNOME desktop:
+- Fixed: a name for a new file needs no ending any more. GNOME gives it back as it was typed, and the editor refused it. This covers every place where a new file is named.
+- Fixed: the cursor and a selection stay where they are after a save and other work. They jumped to the end of the text.
+- Fixed: the viewer and the editor start in dark colors on a dark GNOME desktop. They only followed a change while they were open.
+- Fixed: closing a new document offers “Save and close” instead of “Save a copy and close”.
+- Known: a larger text size of the desktop is not followed yet.
+- Compatibility: the engine, its commands and documents are unchanged. The Qt D-Bus module, which Qt already used, is now linked directly.
 
 ## 0.1.0-dev.48 — 2026-12-27
 - Added: an installation can carry its own Qt, so that the Linux viewer and editor start without a Qt SDK, on X11 and on Wayland. Off unless asked for. See [HOST.md](HOST.md#with-its-own-qt-dev48).

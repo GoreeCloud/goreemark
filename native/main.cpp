@@ -1,4 +1,5 @@
 #include "controller.h"
+#include "desktop.h"
 #include "launcher.h"
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -19,6 +20,7 @@ int main(int argc,char **argv){
   std::fputs("usage: goreemark-form-host [DOCUMENT] | ABSOLUTE_ENGINE ABSOLUTE_DOCUMENT FORM_INDEX | ABSOLUTE_ENGINE viewer-host|viewer-package-host ABSOLUTE_DOCUMENT | ABSOLUTE_ENGINE viewer-auth-host ABSOLUTE_PACKAGE SIGNATURE TRUSTED_PUBLIC_KEY | viewer-decrypt-host PACKAGE IDENTITY | viewer-decrypt-auth-host PACKAGE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\n",stderr);return 2;
  }
  QQuickStyle::setStyle("Basic");
+ Desktop desktop;
  Controller controller;
  Launcher launcher(Launcher::installedEngine(),{".gmd",".gmdx"},"ready",[](const QString &binary,const QString &document,QObject *parent)->QObject *{
   auto *created=new Controller(parent);
@@ -29,6 +31,7 @@ int main(int argc,char **argv){
  engine.rootContext()->setContextProperty("formController",&controller);
  engine.rootContext()->setContextProperty("viewerMode",viewer);
  engine.rootContext()->setContextProperty("launcher",chosen?&launcher:nullptr);
+ engine.setInitialProperties({{"desktop",QVariant::fromValue(&desktop)}});
  engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
  if(engine.rootObjects().isEmpty())return 1;
  if(chosen){if(args.size()==2)launcher.openPath(args[1]);}

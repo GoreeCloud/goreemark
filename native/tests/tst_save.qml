@@ -31,7 +31,9 @@ Item{
    compare(c.documentPath,path);verify(c.currentRevision!==first);verify(c.status.startsWith("Saved. The text from before is kept"));verify(item("documentState").text.startsWith("Saved at "));verify(!item("save").enabled)
    // The page of the icon writes itself again, once, and holds nothing up.
    const mark=item("savedMark");verify(mark.still||mark.playing);tryVerify(()=>!mark.playing,3000);compare(mark.up,1)
-   const second=c.currentRevision;write("Second edit\n");tryVerify(()=>c.valid,10000);saved();verify(c.currentRevision!==second)
+   const second=c.currentRevision;write("Second edit\n");tryVerify(()=>c.valid,10000)
+   // The cursor and a selection stay where they are, also when the selection was made backwards.
+   source.select(30,25);saved();verify(c.currentRevision!==second);compare(source.selectionStart,25);compare(source.selectionEnd,30);compare(source.cursorPosition,25)
    const now=source.text
    // The two texts from before are there, the newest first.
    item("revisionHistory").trigger();tryVerify(()=>c.earlier.length===2&&!c.busy,10000);compare(c.earlier[0].changed,1)
