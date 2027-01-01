@@ -1,6 +1,6 @@
 [package]
 name = "goreemark"
-version = "0.1.0-dev.49"
+version = "0.1.0-dev.50"
 edition = "2021"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -8,18 +8,44 @@ description = "Offline-first GoreeMark document profile and inert HTML renderer"
 repository = "https://github.com/GoreeCloud/goreemark"
 publish = false
 
+[[bin]]
+name = "goreemark"
+path = "src/main.rs"
+required-features = ["programs"]
+
+[features]
+default = ["programs"]
+# Everything that the programs on a computer need: signing, encryption, new identities
+# and saving. Without it, the engine reads documents and has no source of randomness, no
+# keys and no files.
+programs = ["packages", "dep:age", "dep:ed25519-dalek", "dep:getrandom", "dep:rustix", "dep:ssh-key", "dep:zeroize"]
+# Opening and making .gmdx packages.
+packages = ["dep:zip"]
+
 [dependencies]
 pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
-zip = { version = "=9.9.0", default-features = false }
+zip = { version = "=9.9.0", default-features = false, optional = true }
 sha2 = "=0.10.9"
 png = "=0.18.1"
 base64 = "=0.22.1"
-ssh-key = { version = "=0.7.0", default-features = false, features = ["std", "ed25519"] }
-ed25519-dalek = { version = "=3.0.0", default-features = false }
-age = { version = "=0.13.0", default-features = false, features = ["legacy"] }
-zeroize = "=1.9.2"
+ssh-key = { optional = true, version = "=0.7.0", default-features = false, features = ["std", "ed25519"] }
+ed25519-dalek = { optional = true, version = "=3.0.0", default-features = false }
+age = { optional = true, version = "=0.13.0", default-features = false, features = ["legacy"] }
+zeroize = { version = "=1.9.2", optional = true }
 serde_json = "=1.0.157"
-getrandom = "=0.4.4"
+getrandom = { version = "=0.4.4", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "=1.1.7", default-features = false, features = ["std", "fs", "process"] }
+rustix = { optional = true, version = "=1.1.7", default-features = false, features = ["std", "fs", "process"] }
+
+[workspace]
+members = ["web"]
+
+# The page model as WebAssembly for web apps, see web/README.md.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

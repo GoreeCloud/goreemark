@@ -1,11 +1,12 @@
 //! Experimental canonical stored ZIP container. Never extracts to the filesystem.
+//! Without the feature `packages` no package can be opened or made; the types stay.
+#![cfg_attr(not(feature = "packages"), allow(dead_code))]
 use crate::{Document, Profile, MAX_SOURCE};
 use sha2::{Digest, Sha256};
-use std::{
-    collections::BTreeMap,
-    fmt,
-    io::{Cursor, Read, Write},
-};
+#[cfg(feature = "packages")]
+use std::io::{Cursor, Read, Write};
+use std::{collections::BTreeMap, fmt};
+#[cfg(feature = "packages")]
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
 pub const MAX_ARCHIVE: usize = 8 * 1024 * 1024;
@@ -132,6 +133,7 @@ fn check_document(bytes: &[u8]) -> Result<(), PackageError> {
     }
     Ok(())
 }
+#[cfg(feature = "packages")]
 fn encode(files: &BTreeMap<String, Vec<u8>>, manifest: &[u8]) -> Result<Vec<u8>, PackageError> {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default()
@@ -159,6 +161,7 @@ fn encode(files: &BTreeMap<String, Vec<u8>>, manifest: &[u8]) -> Result<Vec<u8>,
     }
     Ok(bytes)
 }
+#[cfg(feature = "packages")]
 /// Build only from explicit byte slices. No filesystem, network or compression.
 pub fn pack(document: &[u8], resources: &[(&str, &[u8])]) -> Result<Vec<u8>, PackageError> {
     if document.len() > MAX_SOURCE || resources.len() > MAX_RESOURCES {
@@ -215,6 +218,7 @@ fn footer_count(bytes: &[u8]) -> Result<usize, PackageError> {
     Ok(count)
 }
 impl Package {
+    #[cfg(feature = "packages")]
     /// Validates all entries, digests, document and canonical archive bytes before
     /// exposing any data. Hashes establish consistency, not origin/authenticity.
     pub fn open(bytes: &[u8]) -> Result<Self, PackageError> {

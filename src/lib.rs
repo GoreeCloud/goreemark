@@ -2,13 +2,15 @@
 //! Bounded, inert document rendering. No filesystem or network access.
 use pulldown_cmark::{html, CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
 use std::{fmt, ops::Range};
+#[cfg(feature = "programs")]
 pub mod authentication;
+#[cfg(feature = "programs")]
 pub mod confidential;
 pub mod editor;
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "programs", target_os = "linux"))]
 pub mod editor_io;
 pub mod expression;
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "programs", target_os = "linux"))]
 pub mod file_save;
 pub mod host;
 pub mod identity;
@@ -17,7 +19,9 @@ pub mod media;
 pub mod metadata;
 pub mod migration;
 pub mod package;
+pub mod page;
 pub mod reactive;
+#[cfg(feature = "programs")]
 pub mod sdk;
 pub mod structure;
 pub mod viewer;
@@ -143,6 +147,8 @@ pub struct Document<'a> {
     body_offset: usize,
     metadata: Metadata<'a>,
     structure: Structure,
+    /// Markdown read with the same tables, strikethrough and task markers.
+    extended: bool,
 }
 impl<'a> Document<'a> {
     pub fn source(&self) -> &'a str {
@@ -181,6 +187,14 @@ impl<'a> Document<'a> {
         Ok(result)
     }
     pub fn parse(bytes: &'a [u8]) -> Result<Self, Error> {
+        Self::read(bytes, false)
+    }
+    /// A file without the profile marker, read with tables, strikethrough and task
+    /// markers, as most Markdown is written. GoreeMark components stay ordinary code.
+    pub fn parse_extended(bytes: &'a [u8]) -> Result<Self, Error> {
+        Self::read(bytes, true)
+    }
+    fn read(bytes: &'a [u8], extended: bool) -> Result<Self, Error> {
         if bytes.len() > MAX_SOURCE {
             return Err(Error::SourceLimit);
         }
@@ -223,6 +237,7 @@ impl<'a> Document<'a> {
             body_offset,
             metadata,
             structure: Structure::default(),
+            extended,
         };
         // Parse once to validate structure and bounded event count; preserve spans.
         let mut active = None;
@@ -332,7 +347,7 @@ impl<'a> Document<'a> {
         Ok(doc)
     }
     fn parser(&self) -> Parser<'a> {
-        let opts = if self.profile == Profile::GoreeMark01 {
+        let opts = if self.profile == Profile::GoreeMark01 || self.extended {
             Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
         } else {
             Options::empty()
