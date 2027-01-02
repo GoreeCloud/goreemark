@@ -7,6 +7,10 @@
 
 // The approved icon and the desktop entry name, for the window and the task bar.
 void applyIdentity(QGuiApplication &app,const QString &name,const QString &desktopEntry);
+// Under X11, Qt itself draws everything larger when the desktop asks for larger text.
+bool textPassedOn(const QString &platform);
+// How much larger than usual a font is, for desktops such as KDE that have no other setting. Never below 1.
+double fontShare(double points,const QString &desktop);
 
 // Opens a document that a person chose. The controller appears only after the engine
 // admitted the document, so a refused file leaves the start screen usable.

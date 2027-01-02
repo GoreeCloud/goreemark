@@ -40,7 +40,7 @@ Panel{
      spacing:0;Layout.fillWidth:true
      RowLayout{
       spacing:14;Layout.fillWidth:true;Layout.topMargin:10;Layout.bottomMargin:10
-      Mark{visible:entry.state!=="";ink:entry.state==="same"?page.look.good:page.look.accent;kind:entry.state==="same"?"tick":"problem";Layout.alignment:Qt.AlignTop}
+      Mark{zoom:page.look.zoom;visible:entry.state!=="";ink:entry.state==="same"?page.look.good:page.look.accent;kind:entry.state==="same"?"tick":"problem";Layout.alignment:Qt.AlignTop}
       ColumnLayout{
        spacing:0
        Words{objectName:"catalogRecordName";look:page.look;text:page.host.title(entry.modelData.name)}

@@ -110,7 +110,19 @@ Pane{
  readonly property color line:dark?"#3D3836":"#E6DBD8"
  readonly property color accent:dark?"#FFA08F":"#B02818"
  readonly property color tint:dark?"#43241E":"#FBE4DF"
- readonly property bool wide:width>=720
+ // Larger text, as the desktop asks for it. A very small window has no room for the largest bars and
+ // buttons, so there they grow less. Headings grow by the same step as the text, not by the same share.
+ property real textSize:1
+ readonly property real zoom:Math.max(1,Math.min(textSize,width/213,height/280))
+ function px(n){return Math.round(n<=16?n*zoom:n+16*(zoom-1))}
+ // A height that was made for a number of lines of usual text.
+ function tall(n,lines){return Math.round(n+18*(lines||1)*(zoom-1))}
+ readonly property bool wide:width>=720*zoom
+ // No room for the name and the buttons in one line.
+ readonly property bool tight:width<320*zoom
+ // How wide a page beside the text is, without its margins, and whether it has room for two things in a line.
+ readonly property real room:(wide?Math.min(440*zoom,width*.5):width)-48
+ readonly property bool roomy:room>=272*zoom
  readonly property color edge:dark?"#8C6E67":"#B98F87"
  readonly property color field:dark?"#8C7C78":"#8F7A75"
  readonly property color good:dark?"#8FD8A8":"#1F6B3B"
@@ -128,7 +140,7 @@ Pane{
   id:barButton
   property bool primary:false
   property bool chosen:false
-  implicitHeight:40;leftPadding:14;rightPadding:14;font.pixelSize:15
+  implicitHeight:root.tall(40);leftPadding:14;rightPadding:14;font.pixelSize:root.px(15)
   contentItem:Label{text:barButton.text;font:barButton.font;color:barButton.primary?root.canvas:barButton.chosen?root.accent:root.ink;opacity:barButton.enabled||barButton.primary?1:.45;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
   background:Rectangle{
    radius:6;color:barButton.primary?(barButton.down?Qt.darker(root.accent,1.15):root.accent):barButton.chosen||barButton.down?root.tint:barButton.hovered?root.line:"transparent"
@@ -146,25 +158,25 @@ Pane{
  component Entry:MenuItem{
   id:entry
   property string note
-  implicitHeight:56;leftPadding:20;rightPadding:20
+  implicitHeight:Math.max(root.tall(56,2),root.zoom>1?contentItem.implicitHeight+16:0);leftPadding:20;rightPadding:20
   contentItem:ColumnLayout{
    spacing:0;opacity:entry.enabled?1:.45
-   Label{text:entry.text;font.pixelSize:15;color:root.ink;elide:Text.ElideRight;Layout.fillWidth:true}
-   Label{text:entry.note;font.pixelSize:13;color:root.soft;elide:Text.ElideRight;Layout.fillWidth:true}
+   Label{text:entry.text;font.pixelSize:root.px(15);color:root.ink;wrapMode:root.zoom>1?Text.Wrap:Text.NoWrap;elide:root.zoom>1?Text.ElideNone:Text.ElideRight;Layout.fillWidth:true}
+   Label{text:entry.note;font.pixelSize:root.px(13);color:root.soft;wrapMode:root.zoom>1?Text.Wrap:Text.NoWrap;elide:root.zoom>1?Text.ElideNone:Text.ElideRight;Layout.fillWidth:true}
   }
   background:Rectangle{color:entry.highlighted||entry.down?root.tint:"transparent"}
   Accessible.name:text;Accessible.description:note
  }
  component Small:MenuItem{
   id:small
-  implicitHeight:visible?44:0;leftPadding:20;rightPadding:20
-  contentItem:Label{text:small.text;font.pixelSize:15;color:root.ink;opacity:small.enabled?1:.45;verticalAlignment:Text.AlignVCenter}
+  implicitHeight:visible?root.tall(44):0;leftPadding:20;rightPadding:20
+  contentItem:Label{text:small.text;font.pixelSize:root.px(15);color:root.ink;opacity:small.enabled?1:.45;verticalAlignment:Text.AlignVCenter}
   background:Rectangle{color:small.highlighted||small.down?root.tint:"transparent"}
  }
  component Rule:MenuSeparator{topPadding:6;bottomPadding:6;leftPadding:20;rightPadding:20;implicitHeight:visible?13:0;contentItem:Rectangle{implicitHeight:1;color:root.line}}
  Menu{
   id:more;objectName:"moreMenu"
-  width:Math.min(300,root.width-16);height:Math.min(implicitHeight,root.height-56);margins:8;topPadding:8;bottomPadding:8
+  width:Math.min(300*root.zoom,root.width-16);height:Math.min(implicitHeight,root.height-56);margins:8;topPadding:8;bottomPadding:8
   background:Rectangle{color:root.dark?root.bar:root.canvas;border.color:root.line;radius:12}
   Small{action:undoAction;visible:!root.wide}
   Small{action:redoAction;visible:!root.wide}
@@ -201,44 +213,56 @@ Pane{
    Layout.fillWidth:true;implicitHeight:bars.implicitHeight+16;color:root.bar
    ColumnLayout{
     id:bars;anchors.fill:parent;anchors.margins:8;anchors.leftMargin:12;spacing:4
-    RowLayout{
-     objectName:"mainActions";Layout.fillWidth:true;spacing:4
-     SavedMark{id:mark;objectName:"savedMark";Layout.rightMargin:6;Accessible.ignored:true}
-     ColumnLayout{
-      spacing:0;Layout.fillWidth:true;Layout.minimumWidth:60
-      Label{objectName:"documentName";text:root.shownName;font.pixelSize:16;font.weight:Font.DemiBold;color:root.ink;elide:Text.ElideMiddle;Layout.fillWidth:true;textFormat:Text.PlainText
-       Accessible.name:controller.unsavedNew?text:"Editing "+controller.documentPath
-       HoverHandler{id:nameHover}
-       ToolTip.visible:nameHover.hovered&&root.folder!=="";ToolTip.text:controller.documentPath;ToolTip.delay:500}
-      Label{objectName:"documentState";text:(controller.saveProblem!==""&&controller.dirty?"Not saved":controller.openedSource&&!controller.unsavedNew&&!controller.saveable?"Can’t be changed here":controller.dirty?"Unsaved changes":controller.unsavedNew?"Not saved yet":controller.savedAt>0?"Saved at "+root.clock(controller.savedAt):"All changes saved")+(root.wide&&root.folder!==""?" · "+root.folder:"");font.pixelSize:13;color:root.soft;elide:Text.ElideMiddle;Layout.fillWidth:true;textFormat:Text.PlainText}
+    GridLayout{
+     objectName:"mainActions";Layout.fillWidth:true;columns:root.tight?1:2;columnSpacing:4;rowSpacing:4
+     RowLayout{
+      spacing:4;Layout.fillWidth:true;Layout.fillHeight:true;Layout.maximumHeight:Infinity
+      SavedMark{id:mark;objectName:"savedMark";Layout.rightMargin:6;Accessible.ignored:true}
+      ColumnLayout{
+       spacing:0;Layout.fillWidth:true;Layout.minimumWidth:60
+       Label{objectName:"documentName";text:root.shownName;font.pixelSize:root.px(16);font.weight:Font.DemiBold;color:root.ink;elide:Text.ElideMiddle;Layout.fillWidth:true;textFormat:Text.PlainText
+        Accessible.name:controller.unsavedNew?text:"Editing "+controller.documentPath
+        HoverHandler{id:nameHover}
+        ToolTip.visible:nameHover.hovered&&root.folder!=="";ToolTip.text:controller.documentPath;ToolTip.delay:500}
+       Label{objectName:"documentState";text:(controller.saveProblem!==""&&controller.dirty?"Not saved":controller.openedSource&&!controller.unsavedNew&&!controller.saveable?"Can’t be changed here":controller.dirty?"Unsaved changes":controller.unsavedNew?"Not saved yet":controller.savedAt>0?"Saved at "+root.clock(controller.savedAt):"All changes saved")+(root.wide&&root.folder!==""?" · "+root.folder:"");font.pixelSize:root.px(13);color:root.soft;elide:Text.ElideMiddle;Layout.fillWidth:true;textFormat:Text.PlainText}
+      }
      }
-     BarButton{visible:root.wide;action:undoAction}
-     BarButton{visible:root.wide;action:redoAction}
-     Rectangle{visible:root.wide;implicitWidth:1;implicitHeight:24;color:root.line;Layout.leftMargin:4;Layout.rightMargin:4}
-     Views{visible:root.wide}
-     Rectangle{visible:root.wide;implicitWidth:1;implicitHeight:24;color:root.line;Layout.leftMargin:4;Layout.rightMargin:4}
-     BarButton{objectName:"saveButton";action:saveAction;primary:true}
-     BarButton{id:moreButton;objectName:"more";text:"More";chosen:more.visible||root.panel!=="";Accessible.name:"More commands";onClicked:more.popup(moreButton,0,moreButton.height)}
+     RowLayout{
+      spacing:4;Layout.fillWidth:false
+      BarButton{visible:root.wide;action:undoAction}
+      BarButton{visible:root.wide;action:redoAction}
+      Rectangle{visible:root.wide;implicitWidth:1;implicitHeight:24*root.zoom;color:root.line;Layout.leftMargin:4;Layout.rightMargin:4}
+      Views{visible:root.wide}
+      Rectangle{visible:root.wide;implicitWidth:1;implicitHeight:24*root.zoom;color:root.line;Layout.leftMargin:4;Layout.rightMargin:4}
+      BarButton{objectName:"saveButton";action:saveAction;primary:true}
+      BarButton{id:moreButton;objectName:"more";text:"More";chosen:more.visible||root.panel!=="";Accessible.name:"More commands";onClicked:more.popup(moreButton,0,moreButton.height)}
+     }
     }
     Views{objectName:"narrowViews";visible:!root.wide}
    }
   }
   Rectangle{Layout.fillWidth:true;implicitHeight:1;color:root.line}
   Rectangle{
-   objectName:"notSaved";visible:controller.saveProblem!==""&&controller.dirty;Layout.fillWidth:true;implicitHeight:refused.implicitHeight+28;color:root.tint
-   GridLayout{
-    id:refused;columns:root.wide?3:1;columnSpacing:16;rowSpacing:12
-    anchors{left:parent.left;right:parent.right;top:parent.top;leftMargin:20;rightMargin:20;topMargin:14}
-    Mark{visible:root.wide;ink:root.accent;kind:"problem"}
-    ColumnLayout{
-     spacing:2;Layout.fillWidth:true
-     Words{objectName:"notSavedTitle";look:root;strong:true;text:"Not saved: "+(root.refusals[controller.saveProblem]||"something went wrong");Accessible.role:Accessible.AlertMessage}
-     Words{look:root;text:controller.saveProblem==="unclear"?"Your text is in this window. Trying again is safe: it never saves twice.":controller.saveProblem==="missing"?"Your text is only in this window.":(controller.fileModified>0?"The file still has "+root.textFrom(controller.fileModified)+". ":"The file is unchanged. ")+"Your new text is only in this window."+(controller.saveProblem==="store"?" You can switch off “Before your last saves” under Saved versions.":"")}
-    }
-    Choices{
-     id:nextTry;room:root.wide?1000:root.width-40;Layout.fillWidth:stacked
-     Press{objectName:"tryAgain";visible:root.again;look:root;text:"Try again";enabled:controller.canSave;Layout.fillWidth:nextTry.stacked;onClicked:controller.save()}
-     Press{objectName:"saveElsewhere";look:root;quiet:root.again;ground:root.canvas;text:root.again?"Save somewhere else":"Save a copy";enabled:controller.valid;Layout.fillWidth:nextTry.stacked;onClicked:root.saveCopy()}
+   objectName:"notSaved";visible:controller.saveProblem!==""&&controller.dirty;Layout.fillWidth:true;implicitHeight:root.zoom>1?Math.min(refused.implicitHeight+28,Math.max(root.height*.34,Math.min(root.height*.5,root.height-330))):refused.implicitHeight+28;color:root.tint
+   ScrollView{
+    id:refusal;anchors.fill:parent;clip:true;contentWidth:availableWidth;contentHeight:refused.implicitHeight+28
+    Item{
+     width:refusal.availableWidth;implicitHeight:refused.implicitHeight+28
+     GridLayout{
+      id:refused;columns:root.wide?3:1;columnSpacing:16;rowSpacing:12
+      anchors{left:parent.left;right:parent.right;top:parent.top;leftMargin:20;rightMargin:20;topMargin:14}
+      Mark{zoom:root.zoom;visible:root.wide;ink:root.accent;kind:"problem"}
+      ColumnLayout{
+       spacing:2;Layout.fillWidth:true
+       Words{objectName:"notSavedTitle";look:root;strong:true;text:"Not saved: "+(root.refusals[controller.saveProblem]||"something went wrong");Accessible.role:Accessible.AlertMessage}
+       Words{look:root;text:controller.saveProblem==="unclear"?"Your text is in this window. Trying again is safe: it never saves twice.":controller.saveProblem==="missing"?"Your text is only in this window.":(controller.fileModified>0?"The file still has "+root.textFrom(controller.fileModified)+". ":"The file is unchanged. ")+"Your new text is only in this window."+(controller.saveProblem==="store"?" You can switch off “Before your last saves” under Saved versions.":"")}
+      }
+      Choices{
+       id:nextTry;room:root.wide?1000:root.width-40;Layout.fillWidth:stacked
+       Press{objectName:"tryAgain";visible:root.again;look:root;text:"Try again";enabled:controller.canSave;Layout.fillWidth:nextTry.stacked;onClicked:controller.save()}
+       Press{objectName:"saveElsewhere";look:root;quiet:root.again;ground:root.canvas;text:root.again?"Save somewhere else":"Save a copy";enabled:controller.valid;Layout.fillWidth:nextTry.stacked;onClicked:root.saveCopy()}
+      }
+     }
     }
    }
   }
@@ -250,7 +274,7 @@ Pane{
     Layout.fillWidth:true;Layout.fillHeight:true;Layout.preferredWidth:1;Layout.preferredHeight:1
     TextArea{
      id:source;objectName:"source";textFormat:TextEdit.PlainText;wrapMode:TextEdit.Wrap
-     font.family:"monospace";font.pixelSize:16;selectByMouse:true
+     font.family:"monospace";font.pixelSize:Math.round(16*root.textSize);selectByMouse:true
      leftPadding:20;rightPadding:20;topPadding:16;bottomPadding:16
      color:root.ink;selectionColor:root.accent;selectedTextColor:root.canvas;background:null
      // Qt moves the cursor to the end each time a text area is locked or unlocked. It goes back here.
@@ -279,7 +303,7 @@ Pane{
     id:preview;objectName:"preview";visible:root.mode!=="write"&&(root.wide||root.panel==="")
     Layout.fillWidth:true;Layout.fillHeight:true;Layout.preferredWidth:1;Layout.preferredHeight:1
     controller:shown
-    dark:root.dark
+    dark:root.dark;textSize:root.textSize
     // Over the page and not in its layout. It takes no clicks and goes away with the first letter.
     NewPage{
      objectName:"newPage";parent:preview;anchors.fill:parent;look:root;dark:root.dark
@@ -289,7 +313,7 @@ Pane{
    Rectangle{visible:root.wide&&root.panel!=="";implicitWidth:1;Layout.fillHeight:true;color:root.line}
    Item{
     objectName:"panel";visible:root.panel!==""
-    Layout.fillHeight:true;Layout.fillWidth:!root.wide;Layout.preferredWidth:root.wide?Math.min(440,root.width*.5):root.width
+    Layout.fillHeight:true;Layout.fillWidth:!root.wide;Layout.preferredWidth:root.wide?root.room+48:root.width
     VersionsPanel{id:versionsPanel;objectName:"historyDialog";look:root;host:root;controller:root.controller;earlierPage:earlierPanel}
     EarlierPanel{id:earlierPanel;objectName:"earlierPanel";look:root;host:root;controller:root.controller}
     OtherTextPanel{id:otherPanel;objectName:"otherPanel";look:root;host:root;controller:root.controller}
@@ -307,13 +331,13 @@ Pane{
    ColumnLayout{
     id:notes;spacing:2
     anchors{left:parent.left;right:parent.right;verticalCenter:parent.verticalCenter;leftMargin:12;rightMargin:12}
-    Label{visible:root.panel!=="recovery"&&!controller.automaticEnabled&&controller.automaticNotice!=="";text:controller.automaticNotice;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;font.pixelSize:14;color:root.soft}
-    Label{visible:root.panel!=="recovery"&&controller.recoveryNotice!==""&&controller.recoveryNotice!==controller.status;text:controller.recoveryNotice;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;font.pixelSize:14;color:root.soft}
-    RowLayout{
-     Layout.fillWidth:true;spacing:12
-     Label{objectName:"status";text:controller.error?"Problem: "+controller.error:controller.status;wrapMode:Text.Wrap;Layout.fillWidth:true;font.pixelSize:14;color:controller.error?root.ink:root.soft;textFormat:Text.PlainText;Accessible.role:Accessible.StatusBar;Accessible.name:text}
-     Label{visible:controller.automaticEnabled;text:"Recovery copies are on";font.pixelSize:14;color:root.soft}
-     Label{visible:controller.openedSource&&controller.newline==="CRLF";text:"Windows line endings";font.pixelSize:14;color:root.soft}
+    Label{visible:root.panel!=="recovery"&&!controller.automaticEnabled&&controller.automaticNotice!=="";text:controller.automaticNotice;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;font.pixelSize:root.px(14);color:root.soft}
+    Label{visible:root.panel!=="recovery"&&controller.recoveryNotice!==""&&controller.recoveryNotice!==controller.status;text:controller.recoveryNotice;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;font.pixelSize:root.px(14);color:root.soft}
+    GridLayout{
+     Layout.fillWidth:true;columns:root.zoom===1||root.wide?3:1;columnSpacing:12;rowSpacing:2
+     Label{objectName:"status";text:controller.error?"Problem: "+controller.error:controller.status;wrapMode:Text.Wrap;Layout.fillWidth:true;font.pixelSize:root.px(14);color:controller.error?root.ink:root.soft;textFormat:Text.PlainText;Accessible.role:Accessible.StatusBar;Accessible.name:text}
+     Label{visible:controller.automaticEnabled;text:"Recovery copies are on";font.pixelSize:root.px(14);color:root.soft}
+     Label{visible:controller.openedSource&&controller.newline==="CRLF";text:"Windows line endings";font.pixelSize:root.px(14);color:root.soft}
     }
    }
   }

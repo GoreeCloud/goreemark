@@ -18,7 +18,14 @@ Pane{
  readonly property color problem:ink
  readonly property color tint:dark?"#43241E":"#FBE4DF"
  // A short window needs its room for the message and the button.
- readonly property bool compact:height<480
+ readonly property bool compact:height<480*zoom
+ // Larger text, as the desktop asks for it. A very small window has no room for the largest bars and
+ // buttons, so there they grow less. Headings grow by the same step as the text, not by the same share.
+ property real textSize:1
+ readonly property real zoom:Math.max(1,Math.min(textSize,width/213,height/320))
+ function px(n){return Math.round(n<=16?n*zoom:n+16*(zoom-1))}
+ // A height that was made for a number of lines of usual text.
+ function tall(n,lines){return Math.round(n+18*(lines||1)*(zoom-1))}
  padding:compact?16:24
  // The window gives the size. Following the wrapped buttons instead would make a loop.
  implicitWidth:640;implicitHeight:480
@@ -30,8 +37,8 @@ Pane{
   id:action
   property bool quiet:false
   signal chosen()
-  enabled:!root.launcher.busy;font.pixelSize:16
-  leftPadding:20;rightPadding:20;implicitHeight:root.compact?44:48
+  enabled:!root.launcher.busy;font.pixelSize:root.px(16)
+  leftPadding:20;rightPadding:20;implicitHeight:root.tall(root.compact?44:48)
   contentItem:Label{text:action.text;font:action.font;color:action.quiet?root.accent:root.canvas;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
   background:Rectangle{
    color:action.quiet?(action.down?Qt.alpha(root.accent,.15):"transparent"):action.down?Qt.darker(root.accent,1.15):root.accent
@@ -51,12 +58,12 @@ Pane{
    Item{Layout.preferredHeight:Math.max(0,(scroll.availableHeight-content.implicitHeight)*.42)}
    ColumnLayout{
     id:content;spacing:root.compact?10:16
-    Layout.fillWidth:true;Layout.maximumWidth:440;Layout.alignment:Qt.AlignHCenter
+    Layout.fillWidth:true;Layout.maximumWidth:440*root.zoom;Layout.alignment:Qt.AlignHCenter
     Image{objectName:"startIcon";source:"qrc:/goreemark/com.goreecloud.goreemark.svg";sourceSize:Qt.size(96,96);Layout.preferredWidth:root.compact?48:96;Layout.preferredHeight:root.compact?48:96;Accessible.ignored:true}
-    Label{objectName:"startHeading";text:root.heading;font.pixelSize:root.compact?24:28;font.weight:Font.DemiBold;color:root.ink;wrapMode:Text.Wrap;Layout.fillWidth:true;Accessible.role:Accessible.Heading;Accessible.name:text}
+    Label{objectName:"startHeading";text:root.heading;font.pixelSize:root.px(root.compact?24:28);font.weight:Font.DemiBold;color:root.ink;wrapMode:Text.Wrap;Layout.fillWidth:true;Accessible.role:Accessible.Heading;Accessible.name:text}
     // A refused file replaces the explanation, so the message is in sight in a small window too.
-    Label{objectName:"startProblem";visible:text!=="";text:root.launcher.problem;color:root.problem;leftPadding:10;rightPadding:10;topPadding:8;bottomPadding:8;font.pixelSize:16;wrapMode:Text.Wrap;textFormat:Text.PlainText;Layout.fillWidth:true;Accessible.role:Accessible.AlertMessage;Accessible.name:text;background:Rectangle{color:root.tint;radius:6}}
-    Label{objectName:"startExplanation";visible:root.launcher.problem==="";text:root.explanation;font.pixelSize:16;color:root.soft;wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Label{objectName:"startProblem";visible:text!=="";text:root.launcher.problem;color:root.problem;leftPadding:10;rightPadding:10;topPadding:8;bottomPadding:8;font.pixelSize:root.px(16);wrapMode:Text.Wrap;textFormat:Text.PlainText;Layout.fillWidth:true;Accessible.role:Accessible.AlertMessage;Accessible.name:text;background:Rectangle{color:root.tint;radius:6}}
+    Label{objectName:"startExplanation";visible:root.launcher.problem==="";text:root.explanation;font.pixelSize:root.px(16);color:root.soft;wrapMode:Text.Wrap;Layout.fillWidth:true}
     Flow{
      objectName:"startActions";spacing:10;Layout.fillWidth:true;Layout.topMargin:4
      StartButton{id:openButton;objectName:"startOpen";focus:true;text:root.launcher.busy?"Opening…":"Open a document…";onChosen:root.choose()}

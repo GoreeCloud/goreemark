@@ -1,6 +1,7 @@
 #include "desktop.h"
 #include "editorcontroller.h"
 #include "launcher.h"
+#include <QFont>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -13,7 +14,7 @@ int main(int argc,char **argv){
  // From the application menu there is no document yet, or only a document.
  const bool chosen=args.size()<3;
  QQuickStyle::setStyle("Basic");
- Desktop desktop;
+ Desktop desktop(250,textPassedOn(app.platformName()),fontShare(app.font().pointSizeF(),qEnvironmentVariable("XDG_CURRENT_DESKTOP")));
  EditorController controller;
  Launcher launcher(Launcher::installedEngine(),{".gmd"},"openedSource",[](const QString &binary,const QString &document,QObject *parent)->QObject *{
   auto *created=new EditorController(parent);created->start(binary,document);return created;

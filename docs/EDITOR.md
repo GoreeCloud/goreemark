@@ -473,6 +473,20 @@ Tests: `native/tests/tst_editor_screen.qml` checks it in light, dark, narrow and
 - **Names of new files:** the ending may be left out. `SaveDialog.qml` adds it, because GNOME gives back the name as it was typed. An existing file is still refused, never replaced.
 - **Dark or light:** `desktop.cpp` asks the desktop portal once at the start, for a quarter of a second at most, and follows later changes. Without an answer, Qt's own answer counts.
 - **Cursor:** the text is locked for a moment during a save. The cursor and a selection are put back afterwards, because Qt moves them to the end.
-- **Not followed yet:** a larger text size of the desktop.
+- **Larger text:** followed since dev.51, see below.
 
 Tests: `goreemark-desktop-tests` with a made-up portal on a private session bus, `tst_editor_screen.qml` for file names, `tst_save.qml` and `tst_start.qml` for the cursor. The editor was also tried in a private, invisible GNOME 46 Wayland session with typed keys: a new document, its first and second save, closing, opening, and dark colors.
+
+## Larger text (dev.51)
+
+The editor and the viewer use the text size that the desktop asks for, from the usual size up to twice as large, and follow a change while they are open. Text, buttons, signs and menus grow together.
+
+- **Where the size comes from:** the setting for larger text in GNOME and its relatives, asked from the desktop portal together with dark or light. Under X11, desktops pass the setting on as the resolution of the screen and Qt draws everything larger by itself, so nothing is added there. KDE has no such setting; a font larger than its usual one counts instead, from the next start on.
+- **What is refused:** an answer that is not a number, is zero, below zero or beyond 10. A size below the usual one is not followed, and one above 2 counts as 2.
+- **Headings** grow by the same step as the text, not by the same share, so that long words still fit.
+- **Small windows:** the document always has the full size. Bars, buttons and panels grow less when the window has no room for them: in the smallest window, 320 by 420 pixels, one and a half times.
+- **Room:** text and preview stand beside each other in windows that are wide enough for the larger text. Names and buttons take two lines, labels stand above their values, and long words on buttons go on in the next line. In a low window the title of a question moves with its words, so that the answers stay in sight. The small page of a new document leaves out its words where they have no room.
+
+Each screen gets the size through `textSize`. `zoom` is what the bars and buttons use, `px()` gives the size of a text and `tall()` the height of a button.
+
+Tests: `goreemark-desktop-tests` with good, missing and hostile answers and with changes. `tst_editor_screen.qml` and `tst_start.qml` open every panel, question, menu and page at one and a quarter and at twice the size, from 320 by 420 to 1500 by 900 pixels, and check that no text is cut off and every button fits. The editor was also tried in a private, invisible GNOME 46 Wayland session: at 125% from the start, then 200% and back to the usual size while it was open. Not covered: a person using it on a real desktop, a screen reader and high-contrast themes.

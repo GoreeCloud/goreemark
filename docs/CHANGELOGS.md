@@ -3,11 +3,16 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.12 |
+| Internal document revision | rev.13 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-28T01:09:46+00:00 |
+| Last edited | 2027-01-02T02:39:25+00:00 |
 
 Development versions only. Nothing here is a release, and each entry links to its details instead of repeating them.
+
+## 0.1.0-dev.51 — 2027-01-02
+- Added: the Linux viewer and editor follow the larger text of the desktop, up to twice the usual size, also while they are open. Every page, panel, question and menu makes room for it. See [EDITOR.md](EDITOR.md#larger-text-dev51).
+- Fixed: without a graphics card, a sign that had been scrolled out of a list was still painted over the bar below. Signs are small pictures now instead of Qt shapes.
+- Compatibility: at the usual text size the screens are unchanged. The engine, its commands and documents are unchanged. `DocumentView` and `FormView` have a new property `textSize`; other hosts that do not set it see no change.
 
 ## 0.1.0-dev.50 — 2026-12-27
 - Added: a page model for web apps, with the level of headings, nested lists, tick boxes, where links lead, and the source bytes of every part (`src/page.rs`). It comes with a WebAssembly module that imports nothing. See [web/README.md](../web/README.md).

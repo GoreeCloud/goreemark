@@ -10,6 +10,8 @@ ApplicationWindow{
  // The desktop's own answer comes first. Without one, Qt's.
  property QtObject desktop:null
  property bool dark:desktop!==null&&desktop.known?desktop.dark:Application.styleHints.colorScheme===Qt.Dark
+ // The desktop's larger text. 1 is the usual size.
+ property real textSize:desktop!==null&&desktop.textSize!==undefined?desktop.textSize:1
  color:dark?"#171717":"#FFFFFF"
  palette{
   window:window.dark?"#211F1F":"#FFFFFF";windowText:window.dark?"#F2EDEC":"#2A1512"
@@ -27,7 +29,7 @@ ApplicationWindow{
  }
  // The question uses the colors of the editor that asks it.
  readonly property var look:content.item&&content.item.edge!==undefined?content.item:plain
- QtObject{id:plain;property bool dark:window.dark;property color canvas:"#FFFFFF";property color bar:canvas;property color ink:"#2A1512";property color soft:ink;property color line:ink;property color accent:"#B02818";property color tint:"#FBE4DF";property color edge:accent;property color field:ink;property color good:ink;function fileName(place){return place}function save(){}}
+ QtObject{id:plain;property bool dark:window.dark;property real zoom:1;property real room:400;property bool roomy:true;function px(n){return n}function tall(n,lines){return n}property color canvas:"#FFFFFF";property color bar:canvas;property color ink:"#2A1512";property color soft:ink;property color line:ink;property color accent:"#B02818";property color tint:"#FBE4DF";property color edge:accent;property color field:ink;property color good:ink;function fileName(place){return place}function save(){}}
  // Closes after the save that the person asked for has worked, and only then.
  property bool closeAfterSave:false
  readonly property bool savesHere:!!controller&&!controller.unsavedNew&&controller.saveable
@@ -46,11 +48,11 @@ ApplicationWindow{
   onOtherChosen:{window.discardApproved=true;window.close()}
  }
  Loader{id:content;anchors.fill:parent;sourceComponent:window.controller?editing:start}
- Component{id:editing;EditorView{controller:window.controller;dark:window.dark}}
+ Component{id:editing;EditorView{controller:window.controller;dark:window.dark;textSize:window.textSize}}
  Component{id:start;StartView{
   launcher:window.launcher;heading:"GoreeMark Editor"
   explanation:"Write and edit .gmd documents. Save updates the same file, and the text from before is kept."
   filters:["GoreeMark (*.gmd)"]
-  dark:window.dark
+  dark:window.dark;textSize:window.textSize
  }}
 }

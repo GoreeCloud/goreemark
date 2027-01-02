@@ -29,6 +29,12 @@ Pane {
  readonly property color caution: dark?"#F5B860":"#8A5000"
  readonly property color good: dark?"#7FD8A0":"#1F6B3B"
  readonly property var asides: ({note:{label:"Note",color:accent},tip:{label:"Tip",color:good},warning:{label:"Warning",color:caution},details:{label:"Details",color:soft}})
+ // Larger text, as the desktop asks for it. Headings grow by the same step as the text.
+ property real textSize: 1
+ function px(n) { return Math.round(n<=16 ? n*textSize : n+16*(textSize-1)) }
+ function tall(n) { return Math.round(n+18*(textSize-1)) }
+ readonly property Label usual: Label { font: Application.font }
+ Binding { target: root; property: "font.pixelSize"; when: root.textSize>1; value: root.px(Math.min(15,usual.fontInfo.pixelSize)) }
  padding: 0
  palette.window: canvas
  palette.base: canvas
@@ -49,7 +55,7 @@ Pane {
    Layout.fillWidth:true;Layout.leftMargin:16;Layout.rightMargin:16;Layout.topMargin:8;Layout.bottomMargin:8;spacing:4
    Label{objectName:"trust";text:controller.trust || "Opening local document…";Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;color:root.soft}
    Label{visible:controller.error!=="";text:controller.error;Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;color:root.problem}
-   Button{objectName:"backToDocument";visible:controller.selected>0;text:"Back to document";implicitHeight:44;enabled:!controller.busy;onClicked:controller.selectForm(0)}
+   Button{objectName:"backToDocument";visible:controller.selected>0;text:"Back to document";implicitHeight:root.tall(44);enabled:!controller.busy;onClicked:controller.selectForm(0)}
   }
   Rectangle{Layout.fillWidth:true;implicitHeight:1;color:root.line}
   Loader{
@@ -57,7 +63,7 @@ Pane {
    sourceComponent:controller.selected>0?formPage:documentPage
   }
  }
- Component{id:formPage;FormView{controller:root.controller;dark:root.dark}}
+ Component{id:formPage;FormView{controller:root.controller;dark:root.dark;textSize:root.textSize}}
  Component{
   id:documentPage
   ScrollView{
@@ -76,7 +82,7 @@ Pane {
       Label{
        visible:!!block.item.title
        text:block.item.title || ""
-       textFormat:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;font.pixelSize:18;font.bold:true;color:root.accent
+       textFormat:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;font.pixelSize:root.px(18);font.bold:true;color:root.accent
       }
       Loader{
        Layout.fillWidth:true
@@ -103,7 +109,7 @@ Pane {
        text:styled?root.styledRuns(block.item.runs):(block.item.text || "")
        textFormat:styled?Text.RichText:Text.PlainText;wrapMode:Text.Wrap
        Accessible.name:block.item.text || ""
-       font.pixelSize:block.item.kind==="heading"?24:16;font.bold:block.item.kind==="heading"
+       font.pixelSize:root.px(block.item.kind==="heading"?24:16);font.bold:block.item.kind==="heading"
       }}
       Component{id:codeView;Rectangle{
        implicitHeight:codeText.implicitHeight+24;color:root.tint
@@ -111,7 +117,7 @@ Pane {
        Label{
         id:codeText;objectName:"text_"+block.index
         anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:12
-        text:block.item.text.replace(/\n+$/,"");textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;font.family:"monospace";font.pixelSize:15
+        text:block.item.text.replace(/\n+$/,"");textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere;font.family:"monospace";font.pixelSize:root.px(15)
        }
       }}
       // The written label carries the meaning. The colored rule only supports it.
@@ -124,21 +130,21 @@ Pane {
        ColumnLayout{
         id:asideColumn
         anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.leftMargin:14;anchors.topMargin:2;spacing:4
-        Label{objectName:"asideLabel_"+block.index;text:aside.look.label;textFormat:Text.PlainText;font.bold:true;font.pixelSize:15;color:aside.look.color}
+        Label{objectName:"asideLabel_"+block.index;text:aside.look.label;textFormat:Text.PlainText;font.bold:true;font.pixelSize:root.px(15);color:aside.look.color}
         Label{
          objectName:"text_"+block.index
          readonly property var runs:block.item.runs||[]
          readonly property bool styled:runs.some(r=>r.bold||r.italic||r.strike||r.code)
          // Block text ends with the source line break, which would show as an empty line.
          text:styled?root.styledRuns(runs).replace(/(<br\/>)+$/,""):(block.item.text||"").replace(/\n+$/,"")
-         textFormat:styled?Text.RichText:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;font.pixelSize:16
+         textFormat:styled?Text.RichText:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;font.pixelSize:root.px(16)
          Accessible.name:aside.look.label+": "+(block.item.text||"").replace(/\n+$/,"")
         }
        }
       }}
       Component{id:ruleView;Rectangle{implicitHeight:1;color:root.line}}
-      Component{id:formLink;Item{implicitHeight:44;Button{
-       objectName:"openForm_"+block.item.index;text:"Open interactive form";implicitHeight:44;leftPadding:16;rightPadding:16
+      Component{id:formLink;Item{implicitHeight:root.tall(44);Button{
+       objectName:"openForm_"+block.item.index;text:"Open interactive form";width:Math.min(implicitWidth,parent.width);implicitHeight:root.tall(44);leftPadding:16;rightPadding:16
        Accessible.name:"Open "+block.item.title
        enabled:controller.ready&&!controller.busy;onClicked:controller.selectForm(block.item.index)
       }}}
@@ -147,7 +153,7 @@ Pane {
        objectName:"table_"+block.index
        readonly property var headers:block.item.headers
        // Enough room for every column, or each value labeled with its header.
-       readonly property bool wide:width>=headers.length*110
+       readonly property bool wide:width>=headers.length*110*root.textSize
        readonly property var cells:{
         const out=[]
         const cell=(value,runs,column,header)=>out.push({value:value,runs:runs||[],column:column,header:header})
@@ -211,7 +217,7 @@ Pane {
       }}
       Component{id:layoutView;GridLayout{
        id:layoutGrid
-       columns:width<570?1:Math.min(block.item.tracks,3)
+       columns:width<570*root.textSize?1:Math.min(block.item.tracks,3)
        columnSpacing:12;rowSpacing:12
        Repeater{
         model:block.item.panels

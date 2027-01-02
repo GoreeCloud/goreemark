@@ -1,6 +1,7 @@
 #include "controller.h"
 #include "desktop.h"
 #include "launcher.h"
+#include <QFont>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -20,7 +21,7 @@ int main(int argc,char **argv){
   std::fputs("usage: goreemark-form-host [DOCUMENT] | ABSOLUTE_ENGINE ABSOLUTE_DOCUMENT FORM_INDEX | ABSOLUTE_ENGINE viewer-host|viewer-package-host ABSOLUTE_DOCUMENT | ABSOLUTE_ENGINE viewer-auth-host ABSOLUTE_PACKAGE SIGNATURE TRUSTED_PUBLIC_KEY | viewer-decrypt-host PACKAGE IDENTITY | viewer-decrypt-auth-host PACKAGE IDENTITY SIGNATURE TRUSTED_PUBLIC_KEY\n",stderr);return 2;
  }
  QQuickStyle::setStyle("Basic");
- Desktop desktop;
+ Desktop desktop(250,textPassedOn(app.platformName()),fontShare(app.font().pointSizeF(),qEnvironmentVariable("XDG_CURRENT_DESKTOP")));
  Controller controller;
  Launcher launcher(Launcher::installedEngine(),{".gmd",".gmdx"},"ready",[](const QString &binary,const QString &document,QObject *parent)->QObject *{
   auto *created=new Controller(parent);

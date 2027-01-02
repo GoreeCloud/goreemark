@@ -23,7 +23,7 @@ Item{
   RowLayout{
    spacing:0;Layout.fillWidth:true;Layout.leftMargin:panel.cameFrom===""?24:10;Layout.rightMargin:12;Layout.topMargin:12
    RoundPress{objectName:"panelBack";visible:panel.cameFrom!=="";look:panel.look;kind:"back";says:"Back to "+panel.cameFromName;enabled:!panel.host.busy;onClicked:panel.close()}
-   Words{look:panel.look;text:panel.heading;size:22;strong:true;heading:true;wrapMode:Text.NoWrap;elide:Text.ElideRight}
+   Words{look:panel.look;text:panel.heading;size:22;strong:true;heading:true;wrapMode:panel.look.zoom>1?Text.Wrap:Text.NoWrap;elide:panel.look.zoom>1?Text.ElideNone:Text.ElideRight}
    RoundPress{objectName:"panelClose";look:panel.look;kind:"close";says:"Close "+panel.heading;enabled:!panel.host.busy;onClicked:panel.host.closePanel()}
   }
   ScrollView{

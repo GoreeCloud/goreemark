@@ -127,7 +127,7 @@ def main():
         store, places, now = p / "data/goreemark/earlier", docs / "save", time.time()
         texts = [guide % b"Open", guide % b"Open" + b"- [ ] Look back\n", guide % b"Planned", guide % b"Started", guide % b"Started" + b"- [ ] Write a summary\n"]
         ages = (60 * 3600, 50 * 3600, 26 * 3600, 5 * 3600, 1500)
-        for place in ("light", "dark", "narrow", "narrow-dark", "smallest", "wide-letters"):
+        for place in ("light", "dark", "narrow", "narrow-dark", "smallest", "wide-letters", "larger", "large", "large-narrow", "large-smallest"):
             (places / place).mkdir(parents=True)
             put(places / place / "Learning guide.gmd", texts[0])
             for i, text in enumerate(texts):
@@ -164,7 +164,7 @@ def main():
             env[f"GMD_{label}_ENGINE"] = str(fake)
         for label, suite in (("start screen", "tst_start.qml"), ("editor screen", "tst_editor_screen.qml")):
             r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1400x1000x24", str(build / "goreemark-start-tests"), "-input", str(repo / "native/tests" / suite), "-o", "-,txt"],
-                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
+                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
             text = r.stdout.decode(errors="replace")
             totals = [line for line in text.splitlines() if line.startswith("Totals:")]
             assert r.returncode == 0 and len(totals) == 1 and " 0 failed, 0 skipped" in totals[0], text

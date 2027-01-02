@@ -9,7 +9,7 @@ Label{
  property int size:15
  property bool strong:false
  property bool heading:false
- color:soft?look.soft:look.ink;font.pixelSize:size;font.weight:strong?Font.Bold:Font.Normal
+ color:soft?look.soft:look.ink;font.pixelSize:look.px(size);font.weight:strong?Font.Bold:Font.Normal
  wrapMode:Text.Wrap;textFormat:Text.PlainText;Layout.fillWidth:true
  Accessible.role:heading?Accessible.Heading:Accessible.StaticText;Accessible.name:text
 }

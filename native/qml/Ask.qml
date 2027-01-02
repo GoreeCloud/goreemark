@@ -15,13 +15,17 @@ Dialog{
  property bool asks:true
  property bool ready:true
  property int wide:480
+ // With larger text in a low window, the title moves with the words, so that the answers stay in sight.
+ readonly property bool low:look.zoom>1&&!!parent&&parent.height<120+300*look.zoom
  default property alias parts:inside.data
- parent:Overlay.overlay;modal:true;anchors.centerIn:parent;padding:24;topPadding:8;bottomPadding:20
- width:parent?Math.min(wide,parent.width-24):wide;height:parent?Math.min(implicitHeight,parent.height-24):implicitHeight
+ parent:Overlay.overlay;modal:true;anchors.centerIn:parent;padding:24;topPadding:low?20:8;bottomPadding:20
+ width:parent?Math.min(wide*look.zoom,parent.width-24):wide;height:parent?Math.min(implicitHeight,parent.height-24):implicitHeight
  closePolicy:Popup.CloseOnEscape
  background:Rectangle{radius:12;color:ask.look.dark?ask.look.bar:ask.look.canvas;border.width:ask.look.dark?1:0;border.color:ask.look.line}
- header:Words{look:ask.look;text:ask.title;size:22;strong:true;heading:true;leftPadding:24;rightPadding:24;topPadding:22}
- contentItem:ScrollView{id:scroll;clip:true;contentWidth:availableWidth;implicitHeight:inside.implicitHeight;ColumnLayout{id:inside;width:scroll.availableWidth;spacing:0}}
+ header:Words{visible:!ask.low;look:ask.look;text:ask.title;size:22;strong:true;heading:true;leftPadding:24;rightPadding:24;topPadding:22}
+ contentItem:ScrollView{id:scroll;clip:true;contentWidth:availableWidth;implicitHeight:inside.implicitHeight;ColumnLayout{id:inside;width:scroll.availableWidth;spacing:0
+  Words{visible:ask.low;look:ask.look;text:ask.title;size:22;strong:true;heading:true;Layout.bottomMargin:8}
+ }}
  footer:Item{
   implicitHeight:answers.implicitHeight+24
   Choices{

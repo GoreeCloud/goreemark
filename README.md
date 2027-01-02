@@ -171,3 +171,6 @@ Save updates the same file in the Linux editor. The last 10 earlier texts are ke
 
 ## dev.47 page of a new document
 A new, empty document in the Linux editor shows how the signs of GoreeMark become a page. It plays once and stays still when the desktop asks for less movement. See docs/EDITOR.md.
+
+## dev.51 larger text
+The Linux viewer and editor follow the larger text of the desktop, up to twice the usual size. See docs/EDITOR.md.
