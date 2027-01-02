@@ -243,7 +243,7 @@ Pane{
   }
   Rectangle{Layout.fillWidth:true;implicitHeight:1;color:root.line}
   Rectangle{
-   objectName:"notSaved";visible:controller.saveProblem!==""&&controller.dirty;Layout.fillWidth:true;implicitHeight:root.zoom>1?Math.min(refused.implicitHeight+28,Math.max(root.height*.34,Math.min(root.height*.5,root.height-330))):refused.implicitHeight+28;color:root.tint
+   objectName:"notSaved";visible:controller.saveProblem!==""&&controller.dirty;Layout.fillWidth:true;implicitHeight:root.zoom>1?Math.min(refused.implicitHeight+28,Math.max(root.height*.27,Math.min(root.height*.5,root.height-330))):refused.implicitHeight+28;color:root.tint
    ScrollView{
     id:refusal;anchors.fill:parent;clip:true;contentWidth:availableWidth;contentHeight:refused.implicitHeight+28
     Item{
