@@ -22,9 +22,9 @@ ColumnLayout{
    readonly property bool removed:modelData.kind==="removed"
    objectName:"diffRow";Layout.fillWidth:true;implicitHeight:diffText.implicitHeight+16
    color:added?diff.look.plus:removed?diff.look.minus:"transparent"
-   Label{x:10;y:8;text:added?"+":removed?"−":"";font.family:"monospace";font.pixelSize:14;font.bold:true;color:diff.look.ink;Accessible.ignored:true}
+   Label{x:10;y:8;text:added?"+":removed?"−":"";font.family:"monospace";font.pixelSize:diff.look.px(14);font.bold:true;color:diff.look.ink;Accessible.ignored:true}
    Label{
-    id:diffText;objectName:"diffText";x:34;y:8;width:parent.width-44;font.family:"monospace";font.pixelSize:14;textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere
+    id:diffText;objectName:"diffText";x:10+24*diff.look.zoom;y:8;width:parent.width-x-10;font.family:"monospace";font.pixelSize:diff.look.px(14);textFormat:Text.PlainText;wrapMode:Text.WrapAnywhere
     color:added||removed?diff.look.ink:diff.look.soft;text:modelData.text+(diff.endings?"  ("+(modelData.ending==="CRLF"?"Windows":"Linux and Mac")+" line ending)":"")
     Accessible.name:(added?"Only in "+diff.second+": ":removed?"Only in "+diff.first+": ":"In both: ")+(modelData.text||"empty line")
    }

@@ -35,7 +35,7 @@ Panel{
   Fact{objectName:"autoPace";look:page.look;label:"How often";value:page.often(page.seconds);action:"Change";actionEnabled:!controller.automaticEnabled;onChosen:page.seconds=page.pace[(page.pace.indexOf(page.seconds)+1)%page.pace.length]}
   RowLayout{
    visible:controller.automaticEnabled;spacing:10;Layout.topMargin:12
-   Mark{visible:controller.automaticCount>0;ink:page.look.good}
+   Mark{zoom:page.look.zoom;visible:controller.automaticCount>0;ink:page.look.good}
    Words{objectName:"autoCount";look:page.look;text:controller.automaticCount===0?"On. No copy was needed yet.":controller.automaticCount+" of 16 copies made, the last at "+page.lastAt+"."}
   }
   Notice{objectName:"autoNotice";look:page.look;visible:!controller.automaticEnabled&&text!=="";problem:text.indexOf("Copies are off")<0;text:controller.automaticNotice;Layout.topMargin:12}

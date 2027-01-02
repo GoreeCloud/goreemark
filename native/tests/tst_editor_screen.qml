@@ -37,16 +37,31 @@ Item{
    for(let i=0;root.children&&i<root.children.length;++i)if(root.children[i].visible)all(root.children[i],test,found)
    return found
   }
+  // Larger text: how much the bars and buttons grow in a window, and whether two pages fit beside each other then.
+  function grown(row){return Math.max(1,Math.min(row.text||1,row.width/213,row.height/280))}
+  function roomForTwo(row){return row.width>=720*grown(row)}
+  // No text is cut off, and none is smaller than it should be.
+  function whole(root,row,name){
+   if(!row.text)return
+   for(const label of all(root,x=>x instanceof Label&&x.text!==""&&x.width>0)){
+    if(["documentName","documentState"].includes(label.objectName))continue // A long name is shortened at every size.
+    verify(!label.truncated,name+": "+label.text);verify(label.contentWidth<=label.width+1,name+": "+label.text+" "+label.contentWidth+" in "+label.width);verify(label.contentHeight<=label.height+1,name+": "+label.text+" "+label.contentHeight+" high in "+label.height)
+    verify(label.font.pixelSize>=Math.floor(12*grown(row)),name+": "+label.text+" "+label.font.pixelSize)
+   }
+   for(const b of all(root,x=>typeof x.clicked==="function"&&x.contentItem instanceof Label))verify(b.contentItem.contentHeight<=b.height+.5,name+": "+b.text)
+  }
   function test_space_data(){return [
+   {tag:"larger",width:1100,height:780,share:.75,text:1.25},{tag:"large",width:1100,height:780,share:.65,text:2},{tag:"large-wide",width:1500,height:900,share:.7,text:2},{tag:"large-narrow",width:390,height:860,share:.6,text:2},{tag:"large-smallest",width:320,height:420,share:.4,text:2},
    {tag:"normal",width:1100,height:780,share:.8},{tag:"small",width:760,height:520,share:.75},{tag:"narrow",width:360,height:640,share:.7},{tag:"smallest",width:320,height:420,share:.6}]}
   function test_space(row){
-   show(enginePath,"good.gmd",{width:row.width,height:row.height})
+   show(enginePath,"good.gmd",{width:row.width,height:row.height,textSize:row.text||1})
    tryCompare(window.contentItem,"width",row.width)
    tryVerify(()=>item("writing").height>=row.height*row.share,2000,"writing "+item("writing").height+" of "+row.height)
    // Every button lies inside the window with its whole label.
    const buttons=all(window.contentItem,x=>typeof x.clicked==="function");verify(buttons.length>=4)
    for(const b of buttons){const x=b.mapToItem(window.contentItem,0,0).x;verify(x>=0&&x+b.width<=row.width+.5,b.text+" "+x+" "+b.width);verify(b.width+.5>=b.implicitWidth,b.text);verify(b.height>=40)}
-   compare(item("preview").visible,row.width>=720);picture("editor-"+row.tag)
+   whole(window.contentItem,row,"editor");compare(item("source").font.pixelSize,Math.round(16*(row.text||1)))
+   compare(item("preview").visible,roomForTwo(row));picture("editor-"+row.tag)
   }
   function test_views(){
    show(enginePath,"good.gmd")
@@ -57,22 +72,36 @@ Item{
    keyClick("3",Qt.ControlModifier);tryVerify(()=>item("preview").visible&&!item("writing").visible);picture("editor-narrow-read")
    window.width=1100;tryVerify(()=>item("preview").visible)
   }
-  function test_menu_data(){return [{tag:"wide",width:1100},{tag:"narrow",width:360}]}
+  // A sign shows its color, and nothing of it outside of a list, also without a graphics card.
+  Component{id:signs;Item{width:200;height:120
+   Rectangle{anchors.fill:parent;color:"white"}
+   Item{x:10;y:10;width:60;height:40;clip:true;Mark{x:10;y:46;ink:"red";kind:"close"}}
+   Mark{objectName:"sign";x:100;y:10;ink:"#B02818";kind:"close"}
+  }}
+  function test_signs(){
+   const box=signs.createObject(parent);const sign=findChild(box,"sign");tryCompare(sign,"status",Image.Ready);compare(sign.width,22)
+   const count=(image,x0,y0,w,h)=>{let n=0;for(let x=x0;x<x0+w;++x)for(let y=y0;y<y0+h;++y)if(image.green(x,y)<200)++n;return n}
+   waitForRendering(box);wait(50);let image=grabImage(box);compare(count(image,10,51,60,60),0);const usual=count(image,100,10,60,60);verify(usual>30,usual)
+   compare(image.pixel(111,21).toString(),"#b02818");sign.zoom=2;compare(sign.width,44);tryVerify(()=>sign.drawn>=44&&sign.status===Image.Ready);waitForRendering(box);wait(100);if(evidenceDirectory!=="")image.save(evidenceDirectory+"/sign.png");image=grabImage(box);verify(count(image,100,10,60,60)>usual*3);if(evidenceDirectory!=="")image.save(evidenceDirectory+"/sign-large.png")
+   for(const kind of ["tick","problem","next","back","close"]){sign.kind=kind;tryCompare(sign,"status",Image.Ready);verify(sign.line.length>0)}
+   box.destroy()
+  }
+  function test_menu_data(){return [{tag:"wide",width:1100},{tag:"narrow",width:360},{tag:"larger",width:1100,text:1.25},{tag:"large",width:1100,text:2},{tag:"large-narrow",width:360,text:2}]}
   function test_menu(row){
-   const made=show(enginePath,"good.gmd",{width:row.width});const menu=item("moreMenu")
+   row.height=780;const made=show(enginePath,"good.gmd",{width:row.width,textSize:row.text||1});const menu=item("moreMenu")
    keyClick(Qt.Key_F10);tryVerify(()=>menu.opened)
    // Every command is in the menu once, and the keyboard reaches each one that is on.
    const listed=[];for(let i=0;i<menu.count;++i){const a=menu.itemAt(i).action;if(a&&menu.itemAt(i).visible)listed.push(a.objectName)}
-   compare(listed.slice().sort().join(),commands.concat(row.width<720?["undo","redo"]:[]).sort().join())
+   compare(listed.slice().sort().join(),commands.concat(roomForTwo(row)?[]:["undo","redo"]).sort().join())
    const reached=[];for(let i=0;i<menu.count+2;++i){keyClick(Qt.Key_Down);const at=menu.itemAt(menu.currentIndex);if(at&&at.action&&!reached.includes(at.action.objectName))reached.push(at.action.objectName)}
    for(const name of listed)if(item(name).enabled)verify(reached.includes(name),name+" of "+reached)
-   verify(menu.width<=row.width);picture("editor-menu-"+row.tag)
+   verify(menu.width<=row.width);if(row.text){waitForPolish(window);wait(150)}for(let i=0;i<menu.count;++i){const at=menu.itemAt(i);if(at.visible&&at.action)whole(at,row,"menu")}picture("editor-menu-"+row.tag)
    keyClick(Qt.Key_Escape);tryVerify(()=>!menu.visible)
    // A command starts from the keyboard alone.
    keyClick(Qt.Key_F10);tryVerify(()=>menu.opened)
    for(let i=0;i<menu.count&&menu.itemAt(menu.currentIndex)?.action?.objectName!=="revisionHistory";++i)keyClick(Qt.Key_Down)
    keyClick(Qt.Key_Return);tryVerify(()=>item("historyDialog").opened)
-   keyClick(Qt.Key_Escape);tryVerify(()=>!item("historyDialog").opened);verify(item("source").activeFocus||row.width<720)
+   keyClick(Qt.Key_Escape);tryVerify(()=>!item("historyDialog").opened);verify(item("source").activeFocus||!roomForTwo(row))
   }
   // Letters typed while the engine checks an earlier draft are kept and checked afterwards.
   function test_typingWhileChecking(){
@@ -116,7 +145,7 @@ Item{
   // Everything around Save, with real earlier texts, and each question at the moment it comes.
   function test_saving_data(){return test_panels_data()}
   function test_saving(row){
-   const size={dark:row.dark,width:row.width,height:row.height},wide=row.width>=720,place="save/"+row.tag+"/Learning%20guide.gmd"
+   const size={dark:row.dark,width:row.width,height:row.height,textSize:row.text||1},wide=roomForTwo(row),place="save/"+row.tag+"/Learning%20guide.gmd"
    let editor
    function begin(engine,file){
     cleanup()
@@ -126,7 +155,7 @@ Item{
    }
    function look(name,picked){
     waitForRendering(window.contentItem);waitForPolish(window);wait(100);const part=item(name);if(row.spacing){spread(part.background?part.background.parent:part,row.spacing);waitForPolish(window);wait(150)}
-    inside(part,window.contentItem);clearText(part.contentItem||part,part.background?part.background.color:name==="notSaved"?editor.tint:editor.canvas,name);picture("save-"+row.tag+"-"+picked)
+    inside(part,window.contentItem);clearText(part.contentItem||part,part.background?part.background.color:name==="notSaved"?editor.tint:editor.canvas,name);whole(part.contentItem||part,row,name);picture("save-"+row.tag+"-"+picked)
    }
    let made=begin(enginePath,place);const text=item("source").text;verify(made.saveable);verify(!item("save").enabled)
    item("revisionHistory").trigger();tryVerify(()=>made.earlier.length===4&&!made.busy,10000);look("historyDialog","earlier")
@@ -140,7 +169,7 @@ Item{
    tryVerify(()=>!mark.playing,3000);tryVerify(()=>!made.busy&&!made.dirty,10000);verify(item("documentState").text.startsWith("Saved at "));picture("save-"+row.tag+"-saved")
    // It stays still when less movement is asked for.
    mark.still=true;mark.play();verify(!mark.playing)
-   made=begin(fullEnginePath,place);item("source").insert(text.length,"More\n");item("save").trigger();tryVerify(()=>made.saveProblem==="full"&&!made.busy,10000);look("notSaved","not-saved");verify(item("notSaved").height<row.height*.6)
+   made=begin(fullEnginePath,place);item("source").insert(text.length,"More\n");item("save").trigger();tryVerify(()=>made.saveProblem==="full"&&!made.busy,10000);look("notSaved","not-saved");verify(item("notSaved").height<row.height*.6);verify(item("writing").height>=(row.text?40:0),"writing "+item("writing").height)
    window.close();tryVerify(()=>item("closePrompt").opened);compare(item("closePrompt").title,"Save before you close?");look("closePrompt","closing");keyClick(Qt.Key_Escape);tryVerify(()=>!item("closePrompt").visible)
    made=begin(changedEnginePath,place);item("source").insert(text.length,"More\n");item("save").trigger();tryVerify(()=>item("changedAsk").opened,10000);look("changedAsk","changed")
    press("changedCompare");tryVerify(()=>item("otherPanel").opened&&!!item("otherPanel").difference.detail&&!made.busy,10000);look("otherPanel","other");verify(!item("changedAsk").visible)
@@ -158,14 +187,15 @@ Item{
    for(const b of all(root,x=>typeof x.clicked==="function"&&x.text!==""&&x.on===undefined))compare(b.opacity<1||(b.background?b.background.opacity<1:false),!b.enabled,name+": "+b.text)
   }
   function spread(root,spacing){if(typeof root.clicked==="function"&&root.font!==undefined)root.font.letterSpacing=spacing;for(let i=0;root.children&&i<root.children.length;++i)spread(root.children[i],spacing)}
-  function test_questions_data(){return [{tag:"small",spacing:0},{tag:"wide-letters",spacing:1.6}]}
+  function test_questions_data(){return [{tag:"small",spacing:0},{tag:"wide-letters",spacing:1.6},{tag:"large",spacing:0,text:2},{tag:"larger",spacing:0,text:1.25}]}
   function test_questions(row){
-   show(enginePath,"good.gmd",{width:320,height:420})
+   row.width=320;row.height=420;show(enginePath,"good.gmd",{width:320,height:420,textSize:row.text||1})
    for(const name of questions){
     const ask=item(name);ask.open();tryVerify(()=>ask.opened);if(row.spacing)spread(ask.background.parent,row.spacing);waitForPolish(window);wait(150)
     inside(ask,window.contentItem);verify(ask.width<=window.width&&ask.height<=window.height,name)
     for(const b of all(ask.background.parent,x=>x.objectName==="askNo"||x.objectName!==""&&x.objectName===ask.yesName)){const y=b.mapToItem(ask.background.parent,0,0).y;verify(y>=0&&y+b.height<=ask.height+.5,name+": "+b.text+" "+y)}
-    if(name==="closePrompt")picture("ask-"+row.tag+"-"+name)
+    whole(ask.background.parent,row,name);verify(ask.contentItem.height>=(row.text?60:0),name+" "+ask.contentItem.height)
+    if(name==="closePrompt"||row.text&&name==="changedAsk")picture("ask-"+row.tag+"-"+name)
     ask.close();tryVerify(()=>!ask.visible)
    }
   }
@@ -186,7 +216,7 @@ Item{
   // A new document: the signs become the page, once, and nothing waits for it.
   function test_newPage_data(){return test_panels_data()}
   function test_newPage(row){
-   const made=show(enginePath,null,{dark:row.dark,width:row.width,height:row.height}),wide=row.width>=720
+   const made=show(enginePath,null,{dark:row.dark,width:row.width,height:row.height,textSize:row.text||1}),wide=roomForTwo(row)
    const page=item("newPage"),picture=item("newPicture"),words=item("newWords"),preview=item("preview")
    if(row.spacing)words.font.letterSpacing=row.spacing
    if(!wide){verify(!page.visible);verify(!page.playing);keyClick("3",Qt.ControlModifier);tryVerify(()=>preview.visible)}
@@ -194,7 +224,7 @@ Item{
    // It lies inside the page, under the title, and takes no clicks or focus.
    tryVerify(()=>all(preview,x=>x.objectName==="text_0").length===1);const title=all(preview,x=>x.objectName==="text_0")[0]
    const under=()=>title.mapToItem(preview,0,title.height).y,first=()=>(picture.visible?picture:words).mapToItem(preview,0,0).y,last=()=>words.mapToItem(preview,0,words.height).y
-   tryVerify(()=>first()>=under()&&last()<=preview.height,5000,first()+" under "+under()+", "+last()+" in "+preview.height);verify(words.contentWidth<=preview.width)
+   tryVerify(()=>!words.visible&&row.tag==="large-smallest"||first()>=under()&&last()<=preview.height,5000,first()+" under "+under()+", "+last()+" in "+preview.height);verify(words.contentWidth<=preview.width)
    verify(contrast(words.color,preview.canvas)>=4.5);verify(!page.activeFocus)
    if(wide)compare(item("source").selectedText,"Untitled")
    // The same moments as in the approved drawing.
@@ -231,21 +261,28 @@ Item{
    const answer=Qt.createQmlObject("import QtQuick;QtObject{property bool known:true;property bool dark:true}",window||this)
    show(enginePath,"good.gmd",{desktop:answer});verify(window.dark);verify(item("preview").dark)
    answer.dark=false;verify(!window.dark);answer.known=false;compare(window.dark,Application.styleHints.colorScheme===Qt.Dark)
+   // Without an answer about the text size it is the usual one. A change is followed at once, and the text and the place in it stay.
+   compare(window.textSize,1);cleanup();const sized=Qt.createQmlObject("import QtQuick;QtObject{property bool known:true;property bool dark:false;property real textSize:1}",this)
+   show(enginePath,"good.gmd",{desktop:sized});const source=item("source"),name=item("documentName"),text=source.text,page=all(item("preview"),x=>x.objectName==="text_0")[0]
+   source.cursorPosition=9;compare(source.font.pixelSize,16);compare(name.font.pixelSize,16);compare(page.font.pixelSize,24)
+   sized.textSize=1.25;compare(source.font.pixelSize,20);compare(name.font.pixelSize,20);compare(page.font.pixelSize,28);compare(source.text,text);compare(source.cursorPosition,9);verify(!launcher.controller.dirty)
+   sized.textSize=1;compare(source.font.pixelSize,16);compare(name.font.pixelSize,16);compare(page.font.pixelSize,24);sized.destroy()
   }
   function test_newPageOnly(){
    show(enginePath,"good.gmd");verify(!item("newPage").visible);verify(!item("newPage").played)
   }
   function test_panels_data(){return [
-   {tag:"light",dark:false,width:1100,height:760},{tag:"dark",dark:true,width:1100,height:760},{tag:"narrow",dark:false,width:390,height:860},{tag:"narrow-dark",dark:true,width:390,height:860},{tag:"smallest",dark:false,width:320,height:420},{tag:"wide-letters",dark:false,width:320,height:420,spacing:1.6}]}
+   {tag:"light",dark:false,width:1100,height:760},{tag:"dark",dark:true,width:1100,height:760},{tag:"narrow",dark:false,width:390,height:860},{tag:"narrow-dark",dark:true,width:390,height:860},{tag:"smallest",dark:false,width:320,height:420},{tag:"wide-letters",dark:false,width:320,height:420,spacing:1.6},
+   {tag:"larger",dark:false,width:1100,height:760,text:1.25},{tag:"large",dark:true,width:1500,height:900,text:2},{tag:"large-narrow",dark:false,width:390,height:860,text:2},{tag:"large-smallest",dark:true,width:320,height:420,text:2}]}
   function test_panels(row){
-   const made=show(enginePath,"Learning%20guide.gmd",{dark:row.dark,width:row.width,height:row.height});const text=item("source").text,wide=row.width>=720
+   const made=show(enginePath,"Learning%20guide.gmd",{dark:row.dark,width:row.width,height:row.height,textSize:row.text||1});const text=item("source").text,wide=roomForTwo(row)
    if(row.spacing)for(const name in places)spread(item(name),row.spacing) // Before they open, as with a wider font.
    const view=item("writing");let editor=view;while(editor&&editor.accent===undefined)editor=editor.parent
    function look(name,picked){
     waitForRendering(window.contentItem);wait(50);const panel=item(name);if(row.spacing){spread(panel,row.spacing);waitForPolish(window);wait(150)}
     verify(panel.opened&&panel.visible,name);if(!made.busy)verify(!made.status.startsWith("Working"),name+": "+made.status)
-    compare(view.visible,wide);verify(panel.width<=(wide?440:row.width)+.5&&panel.width>=Math.min(320,row.width)-.5)
-    inside(panel,window.contentItem);clearText(panel,editor.canvas,name);picture("panel-"+row.tag+"-"+picked)
+    compare(view.visible,wide);verify(panel.width<=(wide?440*grown(row):row.width)+.5&&panel.width>=Math.min(320,row.width)-.5)
+    inside(panel,window.contentItem);clearText(panel,editor.canvas,name);whole(panel,row,name);picture("panel-"+row.tag+"-"+picked)
    }
    item("revisionHistory").trigger();look("historyDialog","versions-empty");tryVerify(()=>!made.busy)
    made.inspectRevision(local("bad.gmd"));idle();verify(made.historyProblem);look("historyDialog","versions-problem")

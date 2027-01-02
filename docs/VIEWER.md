@@ -3,9 +3,9 @@
 | Document control | Value |
 | --- | --- |
 | Status | Development candidate; not released |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 0.1.0 (draft) |
-| Last edited | 2026-12-23T22:22:31+00:00 |
+| Last edited | 2027-01-02T02:39:25+00:00 |
 
 The existing Qt Quick 6.12.0 executable supports five explicit viewer modes. Each uses one immutable admitted document snapshot, a typed data-only presentation model and independently retained in-memory form sessions. No authored QML, browser, external URL resolution, persistent form state or document writes.
 
@@ -67,4 +67,8 @@ The native viewer shows `note`, `tip`, `warning` and `details` blocks with their
 
 The trust statement is one line at the top of every document and stays visible while a document or form is open.
 
-Not covered: high-contrast themes, a screen reader session, and very large text.
+## dev.51: larger text
+
+`DocumentView` and `FormView` have a `textSize` property. 1 is the usual size and changes nothing; the viewer and the editor pass on what the desktop asks for, up to 2. Columns of a table need more room then, and turn into labeled values earlier. See [EDITOR.md](EDITOR.md#larger-text-dev51).
+
+Not covered: high-contrast themes and a screen reader session.

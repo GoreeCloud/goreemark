@@ -13,6 +13,12 @@ Pane {
  readonly property color accent: dark?"#7FD3DE":"#00697A"
  readonly property color line: dark?"#3A3F40":"#D2D2D2"
  readonly property color problem: dark?"#FFB4AB":"#B3261E"
+ // Larger text, as the desktop asks for it. Headings grow by the same step as the text.
+ property real textSize: 1
+ function px(n) { return Math.round(n<=16 ? n*textSize : n+16*(textSize-1)) }
+ function tall(n) { return Math.round(n+18*(textSize-1)) }
+ readonly property Label usual: Label { font: Application.font }
+ Binding { target: root; property: "font.pixelSize"; when: root.textSize>1; value: root.px(Math.min(15,usual.fontInfo.pixelSize)) }
  padding: 0
  palette.window: canvas
  palette.base: surface
@@ -40,7 +46,7 @@ Pane {
    ColumnLayout {
     Layout.fillWidth: true; Layout.leftMargin: 20; Layout.rightMargin: 20; Layout.topMargin: 16
     spacing: 6
-    Label { text: controller.schema.title || "Document form"; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 24; font.bold: true; Layout.fillWidth: true }
+    Label { text: controller.schema.title || "Document form"; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: root.px(24); font.bold: true; Layout.fillWidth: true }
     Label { text: "Changes stay in this session. Nothing is saved or submitted."; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: root.soft; Layout.fillWidth: true }
    }
    ColumnLayout {
@@ -76,7 +82,7 @@ Pane {
         Accessible.name: field.fieldLabel
         from: field.spec.min; to: field.spec.max; editable: true
         value: Number(root.current(field.fieldName))
-        implicitHeight: 44
+        implicitHeight: root.tall(44)
         enabled: controller.ready && !controller.busy
         onValueModified: controller.setValue(field.fieldName,String(value))
         Connections { target: controller; function onChanged(){ if(!controller.busy) integerBox.value=Number(root.current(field.fieldName)) } }
@@ -90,7 +96,7 @@ Pane {
          id: slider
          objectName: "input_"+field.fieldName
          Accessible.name: field.fieldLabel
-         Layout.fillWidth: true; implicitHeight: 44
+         Layout.fillWidth: true; implicitHeight: root.tall(44)
          from: field.spec.min; to: field.spec.max; stepSize: field.spec.step
          snapMode: Slider.SnapAlways
          value: Number(root.current(field.fieldName))
@@ -108,7 +114,7 @@ Pane {
         objectName: "input_"+field.fieldName
         Accessible.name: field.fieldLabel
         text: "Enabled"; checked: root.current(field.fieldName)==="true"
-        implicitHeight: 44
+        implicitHeight: root.tall(44)
         enabled: controller.ready && !controller.busy
         onClicked: controller.setValue(field.fieldName,String(checked))
         Connections { target: controller; function onChanged(){ if(!controller.busy) checkbox.checked=root.current(field.fieldName)==="true" } }
@@ -122,7 +128,7 @@ Pane {
         Accessible.name: field.fieldLabel
         model: field.spec.options
         currentIndex: field.spec.options.indexOf(root.current(field.fieldName))
-        implicitHeight: 44
+        implicitHeight: root.tall(44)
         enabled: controller.ready && !controller.busy
         contentItem: Text { text: choice.displayText; textFormat: Text.PlainText; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; color: root.ink; leftPadding: 12 }
         delegate: ItemDelegate {
@@ -144,7 +150,7 @@ Pane {
         Accessible.name: field.fieldLabel
         text: root.current(field.fieldName)
         maximumLength: field.spec.max_bytes
-        implicitHeight: 44
+        implicitHeight: root.tall(44)
         enabled: controller.ready && !controller.busy
         onEditingFinished: { if(enabled && text!==root.current(field.fieldName)) controller.setValue(field.fieldName,text) }
         Connections { target: controller; function onChanged(){ if(!controller.busy) editor.text=root.current(field.fieldName) } }
@@ -153,7 +159,7 @@ Pane {
      }
     }
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: root.line }
-    Label { text: "Calculated results"; font.pixelSize: 20; font.bold: true; Layout.fillWidth: true }
+    Label { text: "Calculated results"; font.pixelSize: root.px(20); font.bold: true; Layout.fillWidth: true }
     Repeater {
      model: controller.outputs
      delegate: Label {
@@ -164,12 +170,12 @@ Pane {
       textFormat: Text.PlainText
       Accessible.name: "Result "+(index+1)+": "+text
       wrapMode: Text.WrapAnywhere
-      font.pixelSize: 18
+      font.pixelSize: root.px(18)
       color: root.accent
       Layout.fillWidth: true
      }
     }
-    Button { objectName: "reset"; text: "Reset defaults"; Accessible.name: text; implicitHeight: 44; Layout.fillWidth: true; enabled: controller.ready&&!controller.busy; onClicked: controller.reset() }
+    Button { objectName: "reset"; text: "Reset defaults"; Accessible.name: text; implicitHeight: root.tall(44); Layout.fillWidth: true; enabled: controller.ready&&!controller.busy; onClicked: controller.reset() }
    }
   }
  }

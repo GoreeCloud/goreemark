@@ -46,7 +46,7 @@ Panel{
     spacing:0;Layout.fillWidth:true
     RowLayout{
      spacing:14;Layout.fillWidth:true;Layout.topMargin:12;Layout.bottomMargin:12
-     Mark{visible:page.done;ink:page.look.good;Layout.alignment:Qt.AlignTop}
+     Mark{zoom:page.look.zoom;visible:page.done;ink:page.look.good;Layout.alignment:Qt.AlignTop}
      ColumnLayout{
       spacing:0
       Words{look:page.look;text:page.host.title(added.modelData.record)}

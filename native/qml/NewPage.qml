@@ -14,7 +14,7 @@ Item{
  property real moment:lasts
  property bool played:false
  // Below the lines above the page and the title.
- readonly property real above:104
+ readonly property real above:104+56*(look.textSize-1)
  readonly property real room:Math.max(0,height-above)
  readonly property real size:Math.min(width<480?130:150,room-words.implicitHeight-34)
  readonly property color ink:dark?"#F2EDEC":"#2A1512"
@@ -113,8 +113,8 @@ Item{
    }
   }
   Label{
-   id:words;objectName:"newWords";width:parent.width;leftPadding:20;rightPadding:20;horizontalAlignment:Text.AlignHCenter;wrapMode:Text.Wrap
-   text:"Your page appears here as you write.";textFormat:Text.PlainText;font.pixelSize:15;color:page.look.soft
+   id:words;objectName:"newWords";visible:page.look.textSize===1||page.room>=implicitHeight;width:parent.width;leftPadding:20;rightPadding:20;horizontalAlignment:Text.AlignHCenter;wrapMode:Text.Wrap
+   text:"Your page appears here as you write.";textFormat:Text.PlainText;font.pixelSize:Math.round(15*page.look.textSize);color:page.look.soft
   }
  }
 }

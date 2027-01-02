@@ -26,6 +26,8 @@ public:
   const auto image=QGuiApplication::windowIcon().pixmap(128,128).toImage();
   return image.isNull()?QString():image.pixelColor(int(x*image.width()/128),int(y*image.width()/128)).name();
  }
+ Q_INVOKABLE bool passedOn(const QString &platform){return textPassedOn(platform);}
+ Q_INVOKABLE double share(double points,const QString &desktop){return fontShare(points,desktop);}
  Q_INVOKABLE QString desktopEntry(){return QGuiApplication::desktopFileName();}
 private:
  QTemporaryDir own;

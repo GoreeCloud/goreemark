@@ -53,7 +53,7 @@ Panel{
     id:file
     required property var modelData
     spacing:14;Layout.fillWidth:true;Layout.topMargin:10;Layout.bottomMargin:10
-    Mark{ink:file.modelData.good?page.look.good:page.look.accent;kind:file.modelData.good?"tick":"problem";Layout.alignment:Qt.AlignTop}
+    Mark{zoom:page.look.zoom;ink:file.modelData.good?page.look.good:page.look.accent;kind:file.modelData.good?"tick":"problem";Layout.alignment:Qt.AlignTop}
     ColumnLayout{
      spacing:0
      Words{look:page.look;text:file.modelData.name||""}

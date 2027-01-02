@@ -9,6 +9,11 @@ void applyIdentity(QGuiApplication &app,const QString &name,const QString &deskt
  app.setDesktopFileName(desktopEntry);
  app.setWindowIcon(QIcon(QStringLiteral(":/goreemark/com.goreecloud.goreemark.svg")));
 }
+bool textPassedOn(const QString &platform){return platform==QStringLiteral("xcb");}
+double fontShare(double points,const QString &desktop){
+ const double usual=desktop.split(':').contains(QStringLiteral("KDE"),Qt::CaseInsensitive)?10:11;
+ return points>usual?points/usual:1;
+}
 Launcher::Launcher(const QString &engine,const QStringList &suffixes,const char *openedProperty,Create create,QObject *parent)
  :QObject(parent),m_engine(engine),m_suffixes(suffixes),m_openedProperty(openedProperty),m_create(std::move(create)){}
 QString Launcher::installedEngine(){return QCoreApplication::applicationDirPath()+QStringLiteral("/goreemark");}

@@ -48,10 +48,10 @@ Panel{
     onClicked:{earlierPage.wanted=modelData.id;page.host.show("earlier")}
    }
   }
-  RowLayout{
-   visible:controller.earlier.length>0;spacing:8;Layout.fillWidth:true;Layout.leftMargin:-10;Layout.rightMargin:-10
+  GridLayout{
+   visible:controller.earlier.length>0;columns:page.look.roomy?3:1;columnSpacing:8;rowSpacing:0;Layout.fillWidth:true;Layout.leftMargin:-10;Layout.rightMargin:-10
    TextPress{objectName:"showAllEarlier";visible:controller.earlier.length>3;look:page.look;text:page.all?"Show fewer":"Show all "+controller.earlier.length;onClicked:page.all=!page.all}
-   Item{Layout.fillWidth:true}
+   Item{visible:page.look.roomy;Layout.fillWidth:true}
    TextPress{objectName:"deleteEarlier";look:page.look;text:"Delete these";enabled:!controller.busy;onClicked:deleteAsk.open()}
   }
  }
@@ -60,10 +60,10 @@ Panel{
   Notice{objectName:"historyStatus";look:page.look;text:controller.historyProblem?controller.historyNotice:"";problem:true;Layout.bottomMargin:16}
   ColumnLayout{
    visible:page.one;spacing:2;Layout.fillWidth:true
-   RowLayout{
-    spacing:8;Layout.fillWidth:true
+   GridLayout{
+    columns:page.look.roomy?2:1;columnSpacing:8;rowSpacing:0;Layout.fillWidth:true
     Words{objectName:"historyHeading";look:page.look;size:17;strong:true;heading:true;text:page.two?page.first+" and "+page.second:page.first}
-    TextPress{objectName:"openAnother";look:page.look;text:"Open another";enabled:!controller.busy;Layout.rightMargin:-10;onClicked:historyPicker.open()}
+    TextPress{objectName:"openAnother";look:page.look;text:"Open another";enabled:!controller.busy;Layout.leftMargin:page.look.roomy?0:-10;Layout.rightMargin:page.look.roomy?-10:0;onClicked:historyPicker.open()}
    }
    Words{
     objectName:"historySentence";look:page.look;soft:true
@@ -75,7 +75,7 @@ Panel{
    }
    RowLayout{
     visible:!!controller.history.signature_verified;spacing:10;Layout.topMargin:8
-    Mark{ink:page.look.good}
+    Mark{zoom:page.look.zoom;ink:page.look.good}
     Words{look:page.look;text:"Signed with the key you chose"}
    }
    DiffRows{id:lines;look:page.look;rows:page.rows;first:page.first;second:page.second;Layout.topMargin:12}

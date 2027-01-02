@@ -24,6 +24,12 @@ Item{
    compare(setup.windowIconColor(64,30),"#ffffff")
    compare(setup.desktopEntry(),"com.goreecloud.goreemark.editor")
   }
+  // Where the larger text comes from when the desktop has no setting of its own, and where Qt does it already.
+  function test_largerFont(){
+   verify(setup.passedOn("xcb"));verify(!setup.passedOn("wayland"));verify(!setup.passedOn(""))
+   compare(setup.share(11,"ubuntu:GNOME"),1);compare(setup.share(10,"KDE"),1);compare(setup.share(15,"KDE"),1.5);compare(setup.share(15,"kde"),1.5);compare(setup.share(22,""),2)
+   compare(setup.share(9,"KDE"),1);compare(setup.share(-1,"GNOME"),1);compare(setup.share(0,""),1)
+  }
   function test_opens_data(){return [
    {tag:"viewer document",editor:false,file:"good.gmd"},{tag:"viewer package",editor:false,file:"good.gmdx"},
    {tag:"capital letters",editor:false,file:"CAPS.GMD"},{tag:"editor document",editor:true,file:"good.gmd"}]}
@@ -137,11 +143,14 @@ Item{
    {tag:"light",dark:false,width:760,height:640},{tag:"dark",dark:true,width:760,height:640},
    {tag:"light-narrow",dark:false,width:320,height:360},{tag:"dark-narrow",dark:true,width:320,height:360},
    {tag:"wide-letters",dark:false,width:320,height:360,spacing:1.6},
+   {tag:"larger",dark:false,width:760,height:640,editor:true,text:1.25},{tag:"large",dark:true,width:760,height:640,editor:true,text:2},
+   {tag:"large-narrow",dark:false,width:320,height:360,editor:true,text:2},{tag:"large-viewer",dark:true,width:320,height:360,text:2},
    {tag:"editor-narrow",dark:false,width:320,height:360,editor:true},{tag:"editor-wide-letters",dark:false,width:320,height:360,editor:true,spacing:1.6}]}
   function test_look(row){
    const launcher=setup.launcher(!!row.editor,enginePath)
    const host=Qt.createQmlObject("import QtQuick;Item{width:"+row.width+";height:"+row.height+"}",test.parent)
-   const view=startView.createObject(host,{launcher:launcher,dark:row.dark});verify(view)
+   const view=startView.createObject(host,{launcher:launcher,dark:row.dark,textSize:row.text||1});verify(view)
+   if(row.text){compare(view.zoom,Math.min(row.text,row.width/213,row.height/320));verify(view.zoom>1.1);compare(findChild(view,"startExplanation").font.pixelSize,Math.round(16*view.zoom));for(const name of ["startOpen","startNew"]){const b=findChild(view,name);if(b.visible)verify(!b.contentItem.truncated,b.text)}}
    for(const color of [view.ink,view.soft,view.problem,view.accent])verify(contrast(color,view.canvas)>=4.5)
    if(row.spacing)for(const name of ["startHeading","startExplanation","startProblem","startOpen","startNew"])findChild(view,name).font.letterSpacing=row.spacing
    const button=findChild(view,"startOpen");verify(button.height>=44);verify(button.Accessible.name!==""||button.text!=="")
@@ -149,7 +158,7 @@ Item{
    function inside(names){
     for(const name of names){
      const item=findChild(view,name),at=item.mapToItem(view,0,0);verify(item.visible,name)
-     verify(at.x>=0&&at.x+item.width<=view.width+.5&&at.y>=0&&at.y+item.height<=view.height+.5,name)
+     verify(at.x>=0&&at.x+item.width<=view.width+.5&&at.y>=0&&at.y+item.height<=view.height-(row.text?view.padding:0)+.5,name)
     }
    }
    const actions=row.editor?["startOpen","startNew"]:["startOpen"];compare(findChild(view,"startNew").visible,!!row.editor)
